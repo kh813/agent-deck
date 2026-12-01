@@ -386,6 +386,11 @@
      * **安全策（フォールバック設定）**: GPU ドライバ依存の表示崩れ・クラッシュ時の逃げ道として、DOM レンダラーへ強制切り替えできる設定（またはメニュー項目）を用意する。
   5. **非アクティブタブの描画負荷抑制**:
      * 裏タブで大量出力が続く間、表示中タブのフレーム予算を奪わないよう、非表示タブの書き込み／フラッシュ間隔を長めに間引く（タブ切替時には即座に最新内容へ追いつく）。
+* **実装済み構成・パラメータ（v0.3.2-rc）**:
+  * **Rust バックエンド（`src-tauri/src/pty.rs`）**: `PTY_READ_BUF_SIZE = 16KB`、`PTY_FLUSH_INTERVAL = 6ms`（約 166Hz 相当）、`PTY_IDLE_TIMEOUT = 2ms`、`PTY_FLUSH_MAX_BYTES = 32KB`、完全アイドル時は `CHILD_EXIT_POLL (250ms)` 待機。通常セッションは `tauri::ipc::Channel` + `InvokeResponseBody::Raw` でバイナリ配信（メンテナンス／インストーラ系は `session-output` イベントを使用）。正規表現は `OnceLock` で事前コンパイルし、プロンプト検出は送信後に実行。
+  * **フロントエンド描画（`src/lib/terminalRenderer.ts`・`src/components/TerminalView.tsx`）**: `active && webglEnabled` のタブのみ `@xterm/addon-webgl` をアタッチし、タブ切替時・コンテキスト喪失時（`onContextLoss`）は即座に解放／DOM フォールバック。`View` → `Hardware Acceleration (WebGL)`（`localStorage` キー `agent_deck_webgl_renderer`）で手動無効化可能。テーマ／フォント変更時は `clearTextureAtlas()` を呼び出し。
+  * **裏タブ間引き（`src/lib/outputScheduler.ts`）**: アクティブタブは 0ms 遅延で書き込み、非表示タブは `120ms` / `64KB` でバッチ化して表示中タブのフレーム予算を保護。
+  * **開発用計測フック（`window.__agentDeckPerf`）**: DevTools コンソールから `await window.__agentDeckPerf.start(5000)`（または `stop()` / `status()`）を実行すると、アイドル時ゼロオーバーヘッドで `renderer` / `avgFps` / `avgFrameMs` / `p95FrameMs` / `maxFrameMs` / `droppedOver16ms` / `droppedOver8ms` / `xtermRenders` / `outputChunks` / `outputBytes` を取得できる。
 * **プラットフォーム別の期待値と制約**:
   * **Windows (WebView2 / Chromium)**: 120Hz / 144Hz 等のディスプレイ VSync に追従した高リフレッシュレート描画を狙う。
   * **macOS (WKWebView / WebKit)**: ProMotion (120Hz) 機でも WKWebView 既定の `requestAnimationFrame` 60Hz 制限が残るため、60fps の張り付き安定化・低遅延化・CPU 負荷削減を主目標とする。
@@ -437,7 +442,7 @@ sequenceDiagram
     Note over CLI: AIが処理を実行
     loop リアルタイム出力
         CLI-->>BE: Ptyの出力ストリーム経由でバッファ出力 (ANSI/テキスト)
-        BE-->>FE: Tauri Event経由で文字データをプッシュ
+        BE-->>FE: Tauri バイナリ Channel（メンテナンス系は Event）経由で生バイト列をプッシュ
         FE->>FE: xterm.jsターミナルへ生バイト列をそのまま書き込み描画
     end
 ```

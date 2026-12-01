@@ -63,7 +63,7 @@ def test_top_level_is_compact(menu):
 
 
 def test_view_holds_theme_font_and_language(menu):
-    for item in ("Theme", "Font", "Language / 言語"):
+    for item in ("Theme", "Font", "Language / 言語", "Hardware Acceleration (WebGL)"):
         assert item in menu["View"], menu["View"]
 
 

@@ -148,7 +148,7 @@ Press "🖼 Image" in the input bar to "Paste screenshot" (from the clipboard) o
 |---|---|
 | File | Force Kill Session、Close Window（Windows は Quit も） |
 | Edit | コピー・貼り付けなど / Copy, Paste, ... |
-| View | Theme（配色）、Font（フォント・文字サイズ）、Language / 言語（表示言語）（Mac は全画面表示も） |
+| View | Theme（配色）、Font（フォント・文字サイズ）、Language / 言語（表示言語）、Hardware Acceleration (WebGL)（GPU 描画）（Mac は全画面表示も） |
 | Window | 最小化など / Minimize, ... |
 | Settings | Update to Latest... / Update to Test Release...（アップデート）、Check for Updates Automatically（自動チェック） |
 | Help | バージョン表示 / Version |
@@ -178,6 +178,11 @@ Use **View → Font** in the menu bar to change the terminal's font and size (ap
 
 > PC にインストールされていないフォントを選んだ場合は、標準の等幅フォントで表示されます。
 > If the chosen font isn't installed on this PC, a standard monospace font is used instead.
+
+### 🚀 ハードウェアアクセラレーション / Hardware Acceleration (WebGL) (v0.3.2+)
+
+標準で WebGL による GPU 描画（ハードウェアアクセラレーション）が有効になっており、スクロールや大量出力時の描画がより滑らかになります（表示中のタブのみ WebGL を使用し、裏タブの負荷も抑えています）。表示崩れやちらつきなど GPU ドライバとの相性問題が起きた場合は、自動で標準の DOM 描画へ切り替わりますが、メニューの「**View → Hardware Acceleration (WebGL)**」のチェックを外すことで手動でも無効化できます。
+Hardware acceleration (WebGL) is enabled by default for smoother scrolling and high-throughput output (only the active tab holds a WebGL context, and background tabs are throttled). If a GPU driver issue or visual glitch occurs, the app falls back to the standard DOM renderer automatically, or you can toggle it off manually via **View → Hardware Acceleration (WebGL)**.
 
 ### ⚡ セッションの強制終了 (SIGKILL) / Force Kill Session
 エージェントの処理がフリーズしたり無限ループに陥った場合は、画面上部のメニューバーから「`File` ➔ `Force Kill Session`」を選択することで、実行中のプロセスグループ（子プロセスや孫プロセスを含む）を完全に強制終了させ、即座にチャット入力を受け付ける状態に戻すことができます。
