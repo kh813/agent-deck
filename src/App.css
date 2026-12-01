@@ -718,7 +718,7 @@ button:active {
   background-position: 10px center;
 }
 
-/* Input bar: 🖼 attach button, its menu, and the attached-image chips. */
+/* Input bar: 📷 attach button, its menu, and the attached-image chips. */
 .attach-wrap {
   position: relative;
   flex-shrink: 0;
@@ -750,6 +750,9 @@ button:active {
   box-shadow: none;
   font-weight: 500;
   padding: 8px 10px;
+  /* Never wrap mid-label ("スクリーンショットを貼り付\nけ" on Windows, whose
+     UI font is wider): the absolutely-positioned menu widens to fit instead. */
+  white-space: nowrap;
 }
 
 .attach-menu-item:hover {

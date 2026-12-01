@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The input bar's 🖼 button: menu, clipboard screenshot, file picker, chips.
+// The input bar's 📷 button: menu, clipboard screenshot, file picker, chips.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -118,5 +118,12 @@ describe("AttachmentChips", () => {
   it("renders nothing without attachments", () => {
     const { container } = render(<AttachmentChips lang="en" disabled={false} onRemove={() => {}} attachments={[]} />);
     expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("image icon", () => {
+  it("button shows the color 📷 icon (not 🖼, monochrome on Windows)", () => {
+    setup();
+    expect(screen.getByRole("button", { name: /画像/ }).textContent).toBe("📷 画像");
   });
 });

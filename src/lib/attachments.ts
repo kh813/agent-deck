@@ -1,4 +1,4 @@
-// Images attached to the next message from the input bar's 🖼 button
+// Images attached to the next message from the input bar's 📷 button
 // (app_specs.md 5.7.2). Two sources:
 //  - "pasted": a screenshot from the clipboard, saved by the Rust side under
 //    <agent-deck install>/tmp/screenshots/ (removed automatically after 7 days);

@@ -169,7 +169,7 @@ describe("input bar: images sent with the text", () => {
   it("the Send button is enabled by text OR images", () => {
     expect(app).toMatch(/disabled=\{status !== "running" \|\| !canSend\(input, attachments\)\}/);
   });
-  it("🖼 button sits before Send; chips above the input; pasting into the input attaches", () => {
+  it("📷 button sits before Send; chips above the input; pasting into the input attaches", () => {
     const form = app.slice(app.indexOf('<form onSubmit={handleSend} className="input-form">'));
     expect(form.indexOf("<AttachmentChips")).toBeLessThan(form.indexOf("<input"));
     expect(form.indexOf("<ImageAttachButton")).toBeLessThan(form.indexOf('type="submit"'));

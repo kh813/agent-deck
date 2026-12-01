@@ -1,4 +1,4 @@
-// The input bar's 🖼 button and the chips of attached images
+// The input bar's 📷 button and the chips of attached images
 // (lib/attachments.ts). The button opens a small menu: paste a screenshot
 // from the clipboard (saved under tmp/screenshots/), or pick image files
 // (used in place, not copied).
@@ -6,6 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../utils/i18n";
 import { Attachment, AttachmentKind, IMAGE_EXTENSIONS } from "../lib/attachments";
 import { saveClipboardImage } from "../lib/imageAttach";
+
+// 📷, not 🖼: U+1F5BC defaults to *text* presentation, so on Windows it
+// renders as a monochrome Segoe UI Symbol glyph that is hard to read as
+// "image". 📷 defaults to emoji presentation -> color on Mac and Windows.
+export const IMAGE_ICON = "📷";
 
 const TEXT = {
   ja: {
@@ -88,7 +93,7 @@ export function ImageAttachButton({ lang, cwd, disabled, onAdd, onError }: Butto
     <div ref={wrapRef} className="attach-wrap">
       <button type="button" className="secondary attach-button" disabled={disabled} title={T.title}
         aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        🖼 {T.button}
+        {IMAGE_ICON} {T.button}
       </button>
       {open && (
         <div role="menu" className="attach-menu">
@@ -114,7 +119,7 @@ export function AttachmentChips({ lang, attachments, disabled, onRemove }: Chips
     <div className="attach-chips" aria-label={T.title}>
       {attachments.map((a) => (
         <span key={a.path} className="attach-chip" title={a.path}>
-          <span className="attach-chip-name">🖼 {a.kind === "pasted" ? `${T.screenshot} · ` : ""}{a.name}</span>
+          <span className="attach-chip-name">{IMAGE_ICON} {a.kind === "pasted" ? `${T.screenshot} · ` : ""}{a.name}</span>
           <button type="button" className="attach-chip-remove" disabled={disabled}
             aria-label={`${T.remove}: ${a.name}`} onClick={() => onRemove(a.path)}>×</button>
         </span>

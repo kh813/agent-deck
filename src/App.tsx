@@ -1276,7 +1276,7 @@ function App() {
       return true;
     }
   }, [cwd, requireRunning, typeIntoTerminal, reportAttached, reportAttachError]);
-  // Images for the next message (🖼 button, or pasted into the input bar).
+  // Images for the next message (📷 button, or pasted into the input bar).
   const addInputAttachmentsForTab = useCallback((tabId: string, paths: string[], kind: AttachmentKind) => {
     setAttachmentsForTab(tabId, (cur) => {
       const { list, overLimit } = addAttachments(cur, paths, kind);
