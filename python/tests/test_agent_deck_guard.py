@@ -114,7 +114,7 @@ class TestDecisions:
             root / "tmp" / "screenshots" / "shot.png",
             root / "tmp" / "sessions" / "tab-b" / "out.txt",
             root / "python" / "scripts" / "hooks" / "agent_deck_guard.py",
-            root / "python" / "skills" / "attendance" / "SKILL.md",
+            root / "python" / "skills" / "translator" / "SKILL.md",
             root / "agent_config.json",
             root / "AGENTS.md",
             root / "config" / "config.toml",

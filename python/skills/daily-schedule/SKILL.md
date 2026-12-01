@@ -1,6 +1,6 @@
 ---
 name: daily-schedule
-description: Google CalendarとGoogle Tasksから今日・今後の営業日の予定とタスクを取得して要約します。「今日の予定」「今日の残りタスク」「今週のスケジュール」「締め切り確認」「やることリスト」などと言われたときに使用してください。出勤・退勤・打刻（TeamSpirit）はこのスキルの範囲外です — attendance スキルを使用してください。Use when asked about today's schedule, remaining tasks, upcoming events, deadlines, or 今日の予定/残りタスク/スケジュール/締め切り/やること. Not for clock-in/clock-out (TeamSpirit attendance) — use the attendance skill for that.
+description: Google CalendarとGoogle Tasksから今日・今後の営業日の予定とタスクを取得して要約します。「今日の予定」「今日の残りタスク」「今週のスケジュール」「締め切り確認」「やることリスト」などと言われたときに使用してください。出勤・退勤・打刻（勤怠システム）はこのスキルの範囲外です — 打刻用のスキルがあればそちらを使用してください。Use when asked about today's schedule, remaining tasks, upcoming events, deadlines, or 今日の予定/残りタスク/スケジュール/締め切り/やること. Not for clock-in/clock-out (attendance systems) — use an attendance skill for that, if one is installed.
 ---
 
 # 今日のスケジュール確認 / Daily Schedule
@@ -11,8 +11,8 @@ Always respond to the user in both Japanese and English. Display Japanese first,
 
 ## 概要 / Overview
 
-Google Calendarから今日と今後数営業日の予定を、Google Tasksから期限のあるタスクを取得し、わかりやすく整理して伝えます。「今日の残りタスク」「やること」といった質問もこのスキル1つで完結します — 出勤・退勤の打刻（TeamSpirit）は無関係なので実行しないでください。
-Fetches today's and upcoming business-day events from Google Calendar, plus due tasks from Google Tasks, and summarizes them clearly. Questions like "remaining tasks today" or "what's left to do" are fully answered by this skill alone — do not run TeamSpirit clock-in/clock-out, which is unrelated.
+Google Calendarから今日と今後数営業日の予定を、Google Tasksから期限のあるタスクを取得し、わかりやすく整理して伝えます。「今日の残りタスク」「やること」といった質問もこのスキル1つで完結します — 出勤・退勤の打刻は無関係なので実行しないでください。
+Fetches today's and upcoming business-day events from Google Calendar, plus due tasks from Google Tasks, and summarizes them clearly. Questions like "remaining tasks today" or "what's left to do" are fully answered by this skill alone — do not run clock-in/clock-out, which is unrelated.
 
 ## 手順 / Workflow
 
