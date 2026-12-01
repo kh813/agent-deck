@@ -78,30 +78,38 @@ export function SessionRuntime(props: Props) {
 
   // Active tab writes straight to xterm.js (0 ms delay); hidden tabs coalesce
   // chunks to keep the visible tab's frame budget free (app_specs.md 5.7.5).
+  // Recreated lazily via ensureScheduler() so React 18 StrictMode's dev
+  // cleanup -> remount cycle never leaves schedulerRef.current === null.
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const schedulerRef = useRef<OutputScheduler | null>(null);
-  if (schedulerRef.current === null) {
-    schedulerRef.current = createOutputScheduler({
-      active,
-      onFlush: (data) => {
-        terminalRef.current?.write(data);
-      },
-    });
-  }
+  const ensureScheduler = useCallback(() => {
+    if (schedulerRef.current === null) {
+      schedulerRef.current = createOutputScheduler({
+        active: activeRef.current,
+        onFlush: (data) => {
+          terminalRef.current?.write(data);
+        },
+      });
+    }
+    return schedulerRef.current;
+  }, []);
   useEffect(() => {
-    schedulerRef.current?.setActive(active);
-  }, [active]);
+    ensureScheduler().setActive(active);
+  }, [active, ensureScheduler]);
   useEffect(() => {
+    ensureScheduler();
     return () => {
       schedulerRef.current?.dispose();
       schedulerRef.current = null;
     };
-  }, []);
+  }, [ensureScheduler]);
 
   const onRawOutput = useCallback((raw: Uint8Array) => {
     onOutputActivityRef.current?.(sessionId);
     recordOutputChunk(raw.byteLength);
-    schedulerRef.current?.push(raw);
-  }, [sessionId]);
+    ensureScheduler().push(raw);
+  }, [sessionId, ensureScheduler]);
   const getTerminalSize = useCallback(() => sizeRef.current ?? undefined, []);
 
   const chat = useChatSession({

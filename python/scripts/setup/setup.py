@@ -133,7 +133,7 @@ def _with_skills_lock(fn):
     return wrapper
 
 
-def _skill_sources(project_root=None):
+def _skill_sources(project_root=None, warn=True):
     """{skill name: source dir} for every enabled SKILL.md, in build order:
     roots in _SKILL_ROOT_NAMES order, paths sorted within a root, first one
     wins on a name clash (later copies are warned about and skipped). One
@@ -149,19 +149,40 @@ def _skill_sources(project_root=None):
                 continue
             name = skill_md.parent.name
             if name in sources:
-                print(f"  [WARN] Duplicate skill name '{name}': {sources[name]} vs {skill_md.parent}"
-                      " -- keeping the first one.", file=sys.stderr)
+                if warn:
+                    print(f"  [WARN] Duplicate skill name '{name}': {sources[name]} vs {skill_md.parent}"
+                          " -- keeping the first one.", file=sys.stderr)
                 continue
             sources[name] = skill_md.parent
     return sources
 
 
+def _is_safe_archive_member(name):
+    """Reject empty, absolute, drive-qualified, or '..'-escaping zip member paths."""
+    from pathlib import PurePosixPath, PureWindowsPath
+    if not name:
+        return False
+    normalized = name.replace("\\", "/")
+    p = PurePosixPath(normalized)
+    if p.is_absolute() or PureWindowsPath(name).is_absolute() or ".." in p.parts:
+        return False
+    return True
+
+
 def _read_skill_package(path):
-    """{member name: bytes} of a .skill zip, or None if unreadable."""
+    """{member name: bytes} of a .skill zip, or None if unreadable or unsafe."""
     import zipfile
     try:
         with zipfile.ZipFile(path) as zf:
-            return {i.filename: zf.read(i) for i in zf.infolist() if not i.is_dir()}
+            members = {}
+            for i in zf.infolist():
+                if i.is_dir():
+                    continue
+                if not _is_safe_archive_member(i.filename):
+                    print(f"  [WARN] Unsafe path in skill package {path}: {i.filename!r}", file=sys.stderr)
+                    return None
+                members[i.filename] = zf.read(i)
+            return members
     except (OSError, zipfile.BadZipFile):
         return None
 
@@ -326,7 +347,7 @@ def render_skill_md(text, project_root=None, skill_dir=None):
 
 def _find_source_skill_dir(skill_name, project_root=None):
     """Where build_skills() took <skill_name> from (same precedence)."""
-    return _skill_sources(project_root).get(skill_name)
+    return _skill_sources(project_root, warn=False).get(skill_name)
 
 def _read_tree(directory):
     """{posix relative path: bytes} of every file under directory, or None
@@ -343,19 +364,22 @@ def _write_tree_if_changed(dest, files):
     identical dest untouched: reading is cheap, but deleting and recreating
     every installed skill on every launch was slow on Windows (each new file
     is scanned by Defender). Returns True if anything was written."""
-    import shutil
     dest = Path(dest)
-    if _read_tree(dest) == files:
+    for rel in files:
+        if not _is_safe_archive_member(rel):
+            raise ValueError(f"Unsafe skill path: {rel!r}")
+    if not dest.is_symlink() and _read_tree(dest) == files:
         return False
-    if dest.is_dir():
-        shutil.rmtree(dest)
-    elif dest.exists():
-        dest.unlink()
+    if dest.exists() or dest.is_symlink():
+        _remove_entry(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    dest_root = dest.resolve()
     for rel, data in files.items():
-        target = dest / rel
+        target = (dest_root / rel).resolve()
+        if target == dest_root or not target.is_relative_to(dest_root):
+            raise ValueError(f"Unsafe skill path: {rel!r}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    dest.mkdir(parents=True, exist_ok=True)
     return True
 
 
@@ -382,30 +406,32 @@ def _sync_home_skills(local_skills_dir, home_skills_dir, installed, overwrite_un
     removed; with overwrite_unmanaged=False it is not overwritten either.
     Unchanged skills are left as they are (see _write_tree_if_changed).
     """
-    import shutil
     home_skills_dir = Path(home_skills_dir)
     home_skills_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = home_skills_dir / _HOME_SKILLS_MANIFEST
-    previously_installed = set(manifest_path.read_text().splitlines()) if manifest_path.exists() else set()
+    previously_installed = (
+        set(manifest_path.read_text(encoding="utf-8").splitlines())
+        if manifest_path.exists() else set()
+    )
 
     for stale_name in previously_installed - set(installed):
         stale_dir = home_skills_dir / stale_name
-        if stale_dir.exists():
-            shutil.rmtree(stale_dir)
+        if stale_dir.exists() or stale_dir.is_symlink():
+            _remove_entry(stale_dir)
             print(f"  Removed stale: {stale_name} ({home_skills_dir})")
 
     managed = []
     for skill_name in installed:
         home_skill = home_skills_dir / skill_name
-        if home_skill.exists() and not overwrite_unmanaged and skill_name not in previously_installed:
+        if (home_skill.exists() or home_skill.is_symlink()) and not overwrite_unmanaged and skill_name not in previously_installed:
             print(f"  Skipped (user-owned skill with the same name): {home_skill}")
             continue
         _write_tree_if_changed(home_skill, _read_tree(Path(local_skills_dir) / skill_name) or {})
         managed.append(skill_name)
 
     manifest = "\n".join(sorted(managed))
-    if not manifest_path.exists() or manifest_path.read_text() != manifest:
-        manifest_path.write_text(manifest)
+    if not manifest_path.exists() or manifest_path.read_text(encoding="utf-8") != manifest:
+        manifest_path.write_text(manifest, encoding="utf-8")
 
 
 def install_skills():
@@ -414,7 +440,7 @@ def install_skills():
     skills whose rendered content changed are rewritten."""
     print("==> Installing skills to .gemini/skills/ and .claude/skills/...")
     skills_dir = Path("skills")
-    sources = _skill_sources()
+    sources = _skill_sources(warn=False)
     desired = {}
     for package in sorted(skills_dir.glob("*.skill")):
         skill_name = package.stem

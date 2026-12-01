@@ -1944,7 +1944,7 @@ function App() {
                         theme={themes[currentThemeId].terminal}
                         fontFamily={terminalFont.family}
                         fontSize={terminalFont.size}
-                        webglEnabled={webglEnabled}
+                        webglEnabled={webglEnabled && showMainView}
                         startOnMount={startOnMountIds.has(tab.id)}
                         startWhenShown={startWhenShownIds.has(tab.id)}
                         onAutoStarted={handleAutoStarted}

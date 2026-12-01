@@ -88,7 +88,14 @@ export function useChatSession({
   const cwdRef = useRef(cwd);
   const onRawOutputRef = useRef(onRawOutput);
   onRawOutputRef.current = onRawOutput;
+  const activeChannelRef = useRef<Channel<ArrayBuffer | Uint8Array | number[]> | null>(null);
   const statusMessageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      activeChannelRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     statusRef.current = status;
@@ -263,7 +270,9 @@ export function useChatSession({
         // ArrayBuffer chunks directly from Rust without JSON array encoding.
         let outputChannel: Channel<ArrayBuffer | Uint8Array | number[]> | undefined;
         if (typeof Channel === "function") {
-          outputChannel = new Channel<ArrayBuffer | Uint8Array | number[]>((payload) => {
+          const ch = new Channel<ArrayBuffer | Uint8Array | number[]>((payload) => {
+            // Drop trailing chunks from a superseded/unmounted session's channel.
+            if (activeChannelRef.current !== ch) return;
             if (payload instanceof ArrayBuffer) {
               onRawOutputRef.current?.(new Uint8Array(payload));
             } else if (payload instanceof Uint8Array) {
@@ -272,16 +281,30 @@ export function useChatSession({
               onRawOutputRef.current?.(new Uint8Array(payload));
             }
           });
+          outputChannel = ch;
         }
-        await invoke("start_pty", {
-          command: overrideCommand ?? command,
-          args: overrideArgs ?? defaultArgs,
-          cwd: targetCwd || null,
-          rows: size?.rows,
-          cols: size?.cols,
-          sessionId,
-          ...(outputChannel ? { onOutput: outputChannel } : {}),
-        });
+        activeChannelRef.current = outputChannel ?? null;
+        try {
+          await invoke("start_pty", {
+            command: overrideCommand ?? command,
+            args: overrideArgs ?? defaultArgs,
+            cwd: targetCwd || null,
+            rows: size?.rows,
+            cols: size?.cols,
+            sessionId,
+            ...(outputChannel ? { onOutput: outputChannel } : {}),
+          });
+        } catch (startErr) {
+          if (activeChannelRef.current === outputChannel) {
+            activeChannelRef.current = null;
+          }
+          try {
+            (outputChannel as unknown as { cleanupCallback?: () => void } | undefined)?.cleanupCallback?.();
+          } catch {
+            // ignore cleanup errors outside Tauri runtime
+          }
+          throw startErr;
+        }
         setStatus("running");
         setCwd(targetCwd);
       } catch (e: any) {

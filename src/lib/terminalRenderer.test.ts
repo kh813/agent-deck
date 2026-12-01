@@ -4,9 +4,11 @@ import {
   WEBGL_STORAGE_KEY,
   attachWebglRenderer,
   computePerfSnapshot,
+  installPerfBridge,
   loadWebglEnabled,
   saveWebglEnabled,
   WebglAddonLike,
+  type AgentDeckPerfApi,
 } from "./terminalRenderer";
 
 function memStorage(initial: Record<string, string> = {}) {
@@ -122,5 +124,49 @@ describe("computePerfSnapshot", () => {
     expect(snap.droppedOver16ms).toBe(1);
     expect(snap.maxFrameMs).toBe(18);
     expect(snap.outputBytes).toBe(4096);
+  });
+});
+
+describe("installPerfBridge", () => {
+  it("resolves start() Promise on manual stop() and freezes status() elapsedMs", async () => {
+    let now = 1000;
+    const origWindow = globalThis.window;
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancel = globalThis.cancelAnimationFrame;
+    const perfSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const fakeWindow: { __agentDeckPerf?: AgentDeckPerfApi } = {};
+    (globalThis as unknown as { window?: unknown }).window = fakeWindow;
+    (globalThis as unknown as { requestAnimationFrame?: unknown }).requestAnimationFrame = () => 1;
+    (globalThis as unknown as { cancelAnimationFrame?: unknown }).cancelAnimationFrame = vi.fn();
+
+    try {
+      installPerfBridge();
+      const api = fakeWindow.__agentDeckPerf!;
+      const p1 = api.start(5000);
+      now = 1250;
+      const stopped = api.stop();
+      const resolved = await p1;
+      expect(resolved.running).toBe(false);
+      expect(resolved.elapsedMs).toBe(250);
+      expect(stopped.elapsedMs).toBe(250);
+
+      // Time moving forward after stop() must not inflate status().elapsedMs.
+      now = 9000;
+      expect(api.status().elapsedMs).toBe(250);
+
+      // Overlapping start() resolves the previous pending Promise instead of hanging.
+      const p2 = api.start(5000);
+      now = 9100;
+      const p3 = api.start(5000);
+      const r2 = await p2;
+      expect(r2.elapsedMs).toBe(100);
+      api.stop();
+      await p3;
+    } finally {
+      perfSpy.mockRestore();
+      (globalThis as unknown as { window?: unknown }).window = origWindow;
+      (globalThis as unknown as { requestAnimationFrame?: unknown }).requestAnimationFrame = origRaf;
+      (globalThis as unknown as { cancelAnimationFrame?: unknown }).cancelAnimationFrame = origCancel;
+    }
   });
 });

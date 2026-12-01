@@ -128,11 +128,13 @@ let activeRendererKind: RendererKind = "dom";
 let measuring = false;
 let rafId: number | null = null;
 let startedAt = 0;
+let finishedElapsedMs: number | null = null;
 let lastFrameAt = 0;
 let frameDeltas: number[] = [];
 let xtermRenders = 0;
 let outputChunks = 0;
 let outputBytes = 0;
+let pendingResolve: ((snapshot: PerfSnapshot) => void) | null = null;
 
 export function reportActiveRenderer(kind: RendererKind): void {
   activeRendererKind = kind;
@@ -186,19 +188,26 @@ export function computePerfSnapshot(
 }
 
 function stopPerfInternal(): PerfSnapshot {
-  const elapsed = startedAt > 0 ? performance.now() - startedAt : 0;
+  const elapsed = measuring
+    ? Math.max(0, performance.now() - startedAt)
+    : (finishedElapsedMs ?? 0);
   measuring = false;
+  finishedElapsedMs = elapsed;
   if (rafId !== null && typeof cancelAnimationFrame === "function") {
     cancelAnimationFrame(rafId);
   }
   rafId = null;
-  return computePerfSnapshot(frameDeltas, elapsed, {
+  const snapshot = computePerfSnapshot(frameDeltas, elapsed, {
     running: false,
     renderer: activeRendererKind,
     xtermRenders,
     outputChunks,
     outputBytes,
   });
+  const resolve = pendingResolve;
+  pendingResolve = null;
+  resolve?.(snapshot);
+  return snapshot;
 }
 
 export interface AgentDeckPerfApi {
@@ -217,17 +226,19 @@ export function installPerfBridge(): void {
       outputChunks = 0;
       outputBytes = 0;
       measuring = true;
+      finishedElapsedMs = null;
       startedAt = performance.now();
       lastFrameAt = startedAt;
 
       return new Promise<PerfSnapshot>((resolve) => {
+        pendingResolve = resolve;
         const tick = (now: number) => {
           if (!measuring) return;
           const dt = now - lastFrameAt;
           lastFrameAt = now;
           if (dt > 0) frameDeltas.push(dt);
           if (now - startedAt >= durationMs) {
-            resolve(stopPerfInternal());
+            stopPerfInternal();
             return;
           }
           rafId = requestAnimationFrame(tick);
@@ -236,14 +247,18 @@ export function installPerfBridge(): void {
       });
     },
     stop: () => stopPerfInternal(),
-    status: () =>
-      computePerfSnapshot(frameDeltas, startedAt > 0 ? performance.now() - startedAt : 0, {
+    status: () => {
+      const elapsed = measuring
+        ? Math.max(0, performance.now() - startedAt)
+        : (finishedElapsedMs ?? 0);
+      return computePerfSnapshot(frameDeltas, elapsed, {
         running: measuring,
         renderer: activeRendererKind,
         xtermRenders,
         outputChunks,
         outputBytes,
-      }),
+      });
+    },
   };
   (window as unknown as { __agentDeckPerf?: AgentDeckPerfApi }).__agentDeckPerf = api;
 }

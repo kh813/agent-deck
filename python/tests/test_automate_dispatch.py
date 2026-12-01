@@ -178,3 +178,21 @@ class TestSkillActions:
         assert "automate.py search test --dry-run" in out
         assert "automate.py no-check" not in out
         assert "check-me" in out and "(s)" in out
+
+    def test_empty_dot_script_and_bad_dry_run_warn_and_quote_spaces(self, roots, capsys):
+        tmp_path, _ = roots
+        _skill(tmp_path, "skills-catalog", "s", {
+            "empty": "",
+            "selfdir": ".",
+            "bad-dry": {"script": "r.py", "dry_run": "--dry-run"},
+            "spaced": {"script": "r.py", "dry_run": ["hello world", "--dry-run"]},
+        }, ["r.py"])
+        _skill(tmp_path, "skills-personal", "p", {"spaced": "r.py"}, ["r.py"])
+        automate.print_actions()
+        captured = capsys.readouterr()
+        assert "empty" not in captured.out
+        assert "selfdir" not in captured.out
+        assert "automate.py spaced 'hello world' --dry-run" in captured.out
+        assert "bad-dry" in captured.out and "automate.py bad-dry" not in captured.out
+        assert "dry_run must be true or a list" in captured.err
+        assert "duplicate action 'spaced'" in captured.err

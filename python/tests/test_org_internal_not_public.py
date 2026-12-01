@@ -29,12 +29,14 @@ def test_attendance_skill_is_not_tracked():
 
 
 def test_org_skill_dirs_stay_ignored():
+    _tracked()  # skips outside a git checkout
     for rel in ("python/skills-personal/attendance/SKILL.md", "python/skills-catalog/attendance/SKILL.md"):
         r = subprocess.run(["git", "check-ignore", "-q", rel], cwd=ROOT)
         assert r.returncode == 0, f"{rel} is not gitignored"
 
 
 def test_no_tracked_file_mentions_teamspirit():
+    _tracked()  # skips outside a git checkout
     r = subprocess.run(["git", "grep", "-l", "-i", "teamspirit", "--", ".", ":!python/tests/test_org_internal_not_public.py"],
                        cwd=ROOT, capture_output=True, text=True)
     assert r.stdout.strip() == "", f"org-internal attendance details in public files:\n{r.stdout}"

@@ -67,7 +67,10 @@ def _skill_actions() -> dict:
         if not root.is_dir():
             continue
         for manifest in sorted(root.glob(f"*/scripts/{MANIFEST_NAME}")):
+            if "disabled" in manifest.relative_to(root).parts:
+                continue
             scripts_dir = manifest.parent
+            scripts_root = scripts_dir.resolve()
             try:
                 declared = json.loads(manifest.read_text(encoding="utf-8")).get("actions", {})
                 if not isinstance(declared, dict):
@@ -76,19 +79,34 @@ def _skill_actions() -> dict:
                 print(f"[WARN] {manifest}: {e}", file=sys.stderr)
                 continue
             for action, spec in declared.items():
-                if action in ACTIONS or action in found:
+                if not isinstance(action, str) or not action.strip():
+                    print(f"[WARN] {manifest}: empty action name skipped", file=sys.stderr)
+                    continue
+                if action in ACTIONS:
+                    print(f"[WARN] {manifest}: '{action}' cannot override built-in action", file=sys.stderr)
+                    continue
+                if action in found:
+                    print(f"[WARN] {manifest}: duplicate action '{action}' (already declared by '{found[action]['skill']}') -- skipped", file=sys.stderr)
                     continue
                 if isinstance(spec, str):
                     spec = {"script": spec}
-                if not isinstance(spec, dict) or not isinstance(spec.get("script"), str):
+                if not isinstance(spec, dict) or not isinstance(spec.get("script"), str) or not spec["script"].strip():
                     print(f"[WARN] {manifest}: bad entry for '{action}'", file=sys.stderr)
                     continue
                 script = (scripts_dir / spec["script"]).resolve()
-                if not script.is_relative_to(scripts_dir.resolve()):
+                if script == scripts_root or not script.is_relative_to(scripts_root):
                     print(f"[WARN] {manifest}: '{action}' points outside scripts/", file=sys.stderr)
                     continue
                 dry = spec.get("dry_run")
-                dry_args = ["--dry-run"] if dry is True else [str(a) for a in dry] if isinstance(dry, list) else None
+                if dry is None or dry is False:
+                    dry_args = None
+                elif dry is True:
+                    dry_args = ["--dry-run"]
+                elif isinstance(dry, list):
+                    dry_args = [str(a) for a in dry]
+                else:
+                    print(f"[WARN] {manifest}: '{action}' dry_run must be true or a list of args", file=sys.stderr)
+                    dry_args = None
                 found[action] = {"script": script, "skill": scripts_dir.parent.name,
                                  "label": str(spec.get("label", "")), "dry_run": dry_args}
     return found
@@ -118,9 +136,10 @@ def print_actions() -> None:
             print(f"  {action:<18} {spec['label'] or ''} ({spec['skill']})".rstrip())
         checks = [(a, s["dry_run"]) for a, s in skill.items() if s["dry_run"]]
         if checks:
+            import shlex
             print("\nDry-run checks (setup test):")
             for action, dry_args in checks:
-                print(f"  automate.py {action} {' '.join(dry_args)}")
+                print(f"  automate.py {action} {' '.join(shlex.quote(a) for a in dry_args)}")
     print()
 
 

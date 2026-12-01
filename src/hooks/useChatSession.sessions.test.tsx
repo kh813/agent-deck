@@ -96,6 +96,29 @@ describe("useChatSession with session ids", () => {
     expect(out).toHaveBeenCalledTimes(1);
     expect(Array.from(out.mock.calls[0][0] as Uint8Array)).toEqual([72, 105]);
   });
+
+  it("drops trailing chunks from a superseded or unmounted session's Channel", async () => {
+    const out = vi.fn();
+    const a = renderHook(() => useChatSession({ sessionId: "tab-a", command: "agy", onRawOutput: out }));
+    await act(async () => { await a.result.current.startSession("/proj"); });
+    const firstChannel = invokes.filter((i) => i.cmd === "start_pty")[0].args.onOutput;
+
+    await act(async () => { await a.result.current.startSession("/proj2"); });
+    const secondChannel = invokes.filter((i) => i.cmd === "start_pty")[1].args.onOutput;
+
+    // Late chunk on the superseded channel must be ignored; new channel works.
+    await act(async () => { firstChannel.onmessage(new Uint8Array([1, 2]).buffer); });
+    expect(out).not.toHaveBeenCalled();
+
+    await act(async () => { secondChannel.onmessage(new Uint8Array([3, 4]).buffer); });
+    expect(out).toHaveBeenCalledTimes(1);
+    expect(Array.from(out.mock.calls[0][0] as Uint8Array)).toEqual([3, 4]);
+
+    // After unmount, late chunks on the active channel are also dropped.
+    a.unmount();
+    secondChannel.onmessage(new Uint8Array([5, 6]).buffer);
+    expect(out).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("pre-launch once across tabs", () => {

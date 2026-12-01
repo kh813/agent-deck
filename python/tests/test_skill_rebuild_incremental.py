@@ -133,3 +133,56 @@ def test_user_owned_claude_skill_still_untouched(env):
     _rebuild(mod)
     _rebuild(mod)
     assert (mine / "SKILL.md").read_text() == "my own"
+
+
+def test_duplicate_warning_emitted_once_per_rebuild(env, capsys):
+    mod, project, _ = env
+    _skill(project, "dup", "common")
+    _skill(project, "dup", "personal", root="skills-personal")
+    _rebuild(mod)
+    err = capsys.readouterr().err
+    assert err.count("Duplicate skill name 'dup'") == 1
+
+
+def test_zip_slip_archive_is_rejected_without_writing_outside(env, capsys):
+    mod, project, _ = env
+    _skill(project, "good", "ok")
+    mod.build_skills()
+    evil_pkg = project / "skills" / "evil.skill"
+    with zipfile.ZipFile(evil_pkg, "w") as zf:
+        zf.writestr("../../escaped.txt", "pwned")
+    mod.install_skills()
+    assert not (project / "escaped.txt").exists()
+    assert not (project / ".gemini" / "escaped.txt").exists()
+    assert (project / ".gemini" / "skills" / "good" / "SKILL.md").exists()
+    assert "Unsafe path" in capsys.readouterr().err
+    with pytest.raises(ValueError):
+        mod._write_tree_if_changed(project / ".gemini" / "skills" / "x", {"../escape.txt": b"x"})
+
+
+def test_write_tree_replaces_symlink_and_broken_symlink(env):
+    mod, project, _ = env
+    target_dir = project / "elsewhere"
+    target_dir.mkdir()
+    (target_dir / "keep.txt").write_text("do not delete")
+
+    dest = project / ".gemini" / "skills" / "alpha"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        dest.symlink_to(target_dir, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks unavailable in this environment")
+
+    assert mod._write_tree_if_changed(dest, {"SKILL.md": b"fresh"}) is True
+    assert not dest.is_symlink()
+    assert (dest / "SKILL.md").read_bytes() == b"fresh"
+    # The original symlink target must remain untouched (no files deleted or written into it).
+    assert (target_dir / "keep.txt").read_text() == "do not delete"
+    assert not (target_dir / "SKILL.md").exists()
+
+    # Broken symlink must also be cleanly replaced.
+    broken = project / ".gemini" / "skills" / "broken"
+    broken.symlink_to(project / "does-not-exist")
+    assert mod._write_tree_if_changed(broken, {"SKILL.md": b"ok"}) is True
+    assert not broken.is_symlink()
+    assert (broken / "SKILL.md").read_bytes() == b"ok"

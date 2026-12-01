@@ -834,10 +834,54 @@ enum PtyMessage {
     Error,
 }
 
+/// Rolling clean-text window kept across short (2-6 ms) flushes so multi-write
+/// prompts (e.g. Ink numbered menus) are still detected when split across chunks.
+const PROMPT_TAIL_MAX_BYTES: usize = 2048;
+/// Drop stale tail text after an idle pause so unrelated old lines cannot combine
+/// with fresh output into a false prompt match.
+const PROMPT_TAIL_IDLE_RESET: std::time::Duration = std::time::Duration::from_millis(500);
+
+#[derive(Default)]
+pub(crate) struct PromptWindow {
+    tail: String,
+    last_updated: Option<std::time::Instant>,
+}
+
+impl PromptWindow {
+    pub(crate) fn push_clean(
+        &mut self,
+        clean_text: &str,
+        now: std::time::Instant,
+    ) -> Option<PtyPromptPayload> {
+        if let Some(prev) = self.last_updated {
+            if now.saturating_duration_since(prev) > PROMPT_TAIL_IDLE_RESET {
+                self.tail.clear();
+            }
+        }
+        self.last_updated = Some(now);
+        self.tail.push_str(clean_text);
+
+        if let Some(prompt) = detect_prompts(&self.tail) {
+            self.tail.clear();
+            return Some(prompt);
+        }
+
+        if self.tail.len() > PROMPT_TAIL_MAX_BYTES {
+            let mut cut = self.tail.len() - PROMPT_TAIL_MAX_BYTES;
+            while cut < self.tail.len() && !self.tail.is_char_boundary(cut) {
+                cut += 1;
+            }
+            self.tail.drain(..cut);
+        }
+        None
+    }
+}
+
 fn emit_output<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     broadcast_tx: &Option<tokio::sync::broadcast::Sender<crate::web_server::WsServerEvent>>,
     output_channel: Option<&tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>>,
+    prompt_window: &mut PromptWindow,
     session_id: &str,
     data: &[u8],
 ) {
@@ -867,9 +911,9 @@ fn emit_output<R: tauri::Runtime>(
     // frontend so ANSI stripping / regex matching stays off the render critical path.
     // Lossy-decoding here is fine even if it mangles a boundary-spanning character:
     // this text is only used for prompt-pattern matching, not display.
-    let raw_data = String::from_utf8_lossy(data).into_owned();
+    let raw_data = String::from_utf8_lossy(data);
     let clean_text = strip_ansi_rust(&raw_data);
-    if let Some(prompt) = detect_prompts(&clean_text) {
+    if let Some(prompt) = prompt_window.push_clean(&clean_text, std::time::Instant::now()) {
         // If it's a login link from an allowlisted auth host, open default OS browser
         if prompt.prompt_type == "login" {
             if let Some(ref url) = prompt.url {
@@ -1062,7 +1106,10 @@ pub async fn start_session_with_channel<R: tauri::Runtime>(
     // high-refresh batching (app_specs.md 5.7.5).
     tokio::spawn(async move {
         let mut accumulated = Vec::with_capacity(PTY_FLUSH_MAX_BYTES);
-        let mut last_flush = std::time::Instant::now() - PTY_FLUSH_INTERVAL;
+        let mut prompt_window = PromptWindow::default();
+        let mut last_flush = std::time::Instant::now()
+            .checked_sub(PTY_FLUSH_INTERVAL)
+            .unwrap_or_else(std::time::Instant::now);
         // The session also ends when its process exits, even if the output
         // pipe never reports EOF. Confirmed on Windows (2026-11-26): ConPTY
         // kept the pipe open after `self_update.py apply` exited, so
@@ -1087,14 +1134,14 @@ pub async fn start_session_with_channel<R: tauri::Runtime>(
                     // Flush immediately if buffer size is large (>= 32 KB)
                     // or if the high-refresh flush interval (6 ms) has elapsed.
                     if accumulated.len() >= PTY_FLUSH_MAX_BYTES || last_flush.elapsed() >= PTY_FLUSH_INTERVAL {
-                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &session_id, &accumulated);
+                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &mut prompt_window, &session_id, &accumulated);
                         accumulated.clear();
                         last_flush = std::time::Instant::now();
                     }
                 }
                 Ok(Some(PtyMessage::Terminated)) => {
                     if !accumulated.is_empty() {
-                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &session_id, &accumulated);
+                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &mut prompt_window, &session_id, &accumulated);
                     }
                     if generation_handle.load(std::sync::atomic::Ordering::SeqCst) == my_generation {
                         *cwd_handle.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -1104,7 +1151,7 @@ pub async fn start_session_with_channel<R: tauri::Runtime>(
                 }
                 Ok(Some(PtyMessage::Error)) => {
                     if !accumulated.is_empty() {
-                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &session_id, &accumulated);
+                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &mut prompt_window, &session_id, &accumulated);
                     }
                     if generation_handle.load(std::sync::atomic::Ordering::SeqCst) == my_generation {
                         *cwd_handle.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -1119,7 +1166,7 @@ pub async fn start_session_with_channel<R: tauri::Runtime>(
                     // Short idle timeout with buffered bytes -> flush immediately
                     // to keep interactive inputs responsive.
                     if !accumulated.is_empty() {
-                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &session_id, &accumulated);
+                        emit_output(&app_clone, &broadcast_tx, output_channel.as_ref(), &mut prompt_window, &session_id, &accumulated);
                         accumulated.clear();
                         last_flush = std::time::Instant::now();
                     }
@@ -2246,5 +2293,36 @@ mod tests {
         assert_eq!(*json_events.lock().unwrap(), 0, "channel path skips JSON session-output emit");
         assert_eq!(*legacy_events.lock().unwrap(), 0, "channel path skips legacy pty-output emit");
         let _ = stop_pty_internal(&state).await;
+    }
+
+    #[test]
+    fn prompt_window_detects_prompt_split_across_short_flushes_without_retrigger() {
+        let mut win = PromptWindow::default();
+        let t0 = std::time::Instant::now();
+        assert!(win.push_clean("Do you want to run ls?\n1. Yes\n", t0).is_none());
+        let hit = win.push_clean(
+            "2. No\nEsc to cancel\n",
+            t0 + std::time::Duration::from_millis(4),
+        );
+        assert!(hit.is_some(), "split numbered menu should be detected");
+        // Subsequent unrelated chunk must not re-fire the cleared prompt.
+        assert!(win
+            .push_clean("plain output", t0 + std::time::Duration::from_millis(8))
+            .is_none());
+    }
+
+    #[test]
+    fn prompt_window_resets_after_idle_and_trims_on_utf8_boundary() {
+        let mut win = PromptWindow::default();
+        let t0 = std::time::Instant::now();
+        assert!(win.push_clean("Do you want to run ls?\n1. Yes\n", t0).is_none());
+        // After an idle gap > PROMPT_TAIL_IDLE_RESET, old half is dropped.
+        assert!(win
+            .push_clean("2. No\nEsc to cancel\n", t0 + std::time::Duration::from_secs(1))
+            .is_none());
+        // Multi-byte UTF-8 overflow must trim cleanly without panicking.
+        let big = "あ".repeat(1200);
+        assert!(win.push_clean(&big, t0 + std::time::Duration::from_secs(2)).is_none());
+        assert!(win.tail.len() <= PROMPT_TAIL_MAX_BYTES);
     }
 }
