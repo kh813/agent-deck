@@ -63,7 +63,7 @@ Tell the user based on the following:
 | ケース / Case | 案内 / Guidance |
 |---|---|
 | 外部API・Google Workspace内のデータ（Gmail/Sheets/カレンダー等）・一般的なWebページなど、Workspace Studioでも扱えそうなソース | Workspace Studioの方が信頼性が高い（PCの電源状態に依存しない）ことを伝え、それでもscheduled-tasksを使いたいか確認する / Tell the user Workspace Studio is likely more reliable here (no PC-uptime dependency), and confirm they still want scheduled-tasks anyway |
-| ActionPassport・DocuSign・Sansan・勤怠システム等、ブラウザ自動化やagy固有のスキル（`ask-portal`など）が必要なソース | scheduled-tasksが妥当であることを伝え、そのまま進める / Tell the user scheduled-tasks is the right tool here, and proceed |
+| 社内システム（ログインが必要な業務サイト等）を操作するブラウザ自動化スキルや、agent-deck のスキルが必要なソース | scheduled-tasksが妥当であることを伝え、そのまま進める / Tell the user scheduled-tasks is the right tool here, and proceed |
 
 ユーザーが「それでもscheduled-tasksで」と言った場合は、以降の手順をそのまま実行してください（無理に止めない）。
 

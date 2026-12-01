@@ -54,24 +54,25 @@ After completion, inform the user that binaries have been deployed to `app/bin/`
 「テストして」「動作確認して」「dry-runして」などで起動します。引数にテスト対象を指定できます。
 Triggered by "テストして", "動作確認して", "setup test", "dry-run". An optional target can be specified.
 
-自動化スクリプトを `--dry-run` モードで実行します。Chrome が開いて対象ページに遷移し、ボタンや入力欄が正しく検出できるかを確認します。**打刻・ダウンロードは一切行いません。**
-Runs automation scripts in `--dry-run` mode. Chrome opens, navigates to the target page, and verifies buttons and fields. **No clock-in/out or downloads are performed.**
+自動化スクリプトを `--dry-run` モードで実行します。Chrome が開いて対象ページに遷移し、ボタンや入力欄が正しく検出できるかを確認します。**実際の操作（送信・ダウンロード等）は一切行いません。**
+Runs automation scripts in `--dry-run` mode. Chrome opens, navigates to the target page, and verifies buttons and fields. **Nothing is actually submitted or downloaded.**
 
 ### テスト対象 / Test Targets
 
-| 引数 / Argument | 確認内容 / What is Verified | コマンド / Command |
-|---|---|---|
-| `clockin` | 出勤ボタンが存在するか / Clock-in button exists | `automate.py clockin --dry-run` |
-| `clockout` | 退勤ボタンが存在するか / Clock-out button exists | `automate.py clockout --dry-run` |
-| `docusign` | ダウンロードボタンが存在するか / Download button exists | `automate.py docusign --dry-run` |
-| `actionpassport` | エクスポート・ダウンロードボタンが存在するか / Export and download buttons exist | `automate.py actionpassport --dry-run` |
-| `sansan` | SSO入力欄が存在するか / SSO input field exists | `automate.py sansan --dry-run` |
-| `ext-devices` | チェックボックスと出力ボタンが存在するか / Checkbox and output button exist | `automate.py ext-devices --dry-run` |
-| `portal` | 検索ボタンと入力欄が検出できるか / Search button and input field detected | `automate.py portal テスト --dry-run` |
-| (なし / none) | 全対象を順番に実行 / Run all targets in sequence | 上記すべて / All above |
+テスト対象は、インストール済みのスキルが自分で登録している自動化アクションです（組織が配布するスキルなど。標準では対象がない場合もあります）。まず一覧を表示します：
+The targets are the automation actions that installed skills register themselves (e.g. skills your organization distributes; there may be none on a plain install). List them first:
 
-引数が指定されない場合は全対象を実行します。
-If no argument is given, run all targets in sequence.
+**Mac/Linux:**
+```bash
+python3 python/scripts/automation/automate.py --list
+```
+**Windows:**
+```
+python\scripts\automation\automate.bat --list
+```
+
+出力の「Dry-run checks (setup test)」に並んだコマンドがテスト対象です。引数でテスト対象（アクション名）が指定された場合はそれだけ、指定がなければ全部を順番に実行します。「Dry-run checks」が無い場合は、テストできる自動化スキルがインストールされていないことを伝えて終了します。
+The commands under "Dry-run checks (setup test)" are the targets. If the user named a target (an action name), run only that one; otherwise run them all in sequence. If there's no "Dry-run checks" section, tell the user no testable automation skills are installed, and stop.
 
 ### 前提条件：セッションの保存 / Prerequisite: Save Session
 
@@ -92,14 +93,8 @@ Chrome will open — log in to each service, then close Chrome. Subsequent runs 
 
 ### Step 1 — dry-run を実行する / Run dry-run
 
-**Mac/Linux:**
-```bash
-python3 python/scripts/automation/automate.py <target> --dry-run
-```
-**Windows:**
-```
-python\scripts\automation\automate.bat <target> --dry-run
-```
+一覧に表示されたコマンドを、そのままの引数で実行する（Mac/Linux は `python3 python/scripts/automation/automate.py …`、Windows は `python\scripts\automation\automate.bat …`）。
+Run each listed command with its arguments as shown (Mac/Linux: `python3 python/scripts/automation/automate.py …`, Windows: `python\scripts\automation\automate.bat …`).
 
 各コマンドは独立して実行する（前のコマンドの結果を待ってから次へ）。
 Run each command independently (wait for the previous to finish before running the next).
@@ -112,9 +107,8 @@ Read results from each log and summarize in the following format:
 ```
 テスト結果サマリー / Test Result Summary
 -----------------------------------------
-✓ 出勤打刻 / Clock-in    — 出勤ボタン 検出OK / Clock-in button detected（tmp/dryrun/dryrun_clockin.png）
-✓ 退勤打刻 / Clock-out   — 退勤ボタン 検出OK / Clock-out button detected
-✗ DocuSign               — ダウンロードボタンが見つかりません / Download button not found
+✓ <アクション / action>  — ボタン 検出OK / button detected（tmp/dryrun/dryrun_<action>.png）
+✗ <アクション / action>  — ボタンが見つかりません / button not found
 ...
 ```
 

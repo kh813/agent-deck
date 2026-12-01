@@ -38,3 +38,19 @@ def test_no_tracked_file_mentions_teamspirit():
     r = subprocess.run(["git", "grep", "-l", "-i", "teamspirit", "--", ".", ":!python/tests/test_org_internal_not_public.py"],
                        cwd=ROOT, capture_output=True, text=True)
     assert r.stdout.strip() == "", f"org-internal attendance details in public files:\n{r.stdout}"
+
+
+# Org-specific service / skill names must not appear in what the public app
+# ships to everyone or documents as standard: the standard skills, the
+# public launcher, docs, release files and the config template. (Code
+# comments and test fixtures elsewhere may still name example skills.)
+ORG_NAMES = r"teamspirit|docusign|actionpassport|sansan|ext-devices|ask-portal|portal_search|slide-generator|slide-interviewer|salesforce|clockin|clockout|SEG_|seg_skills|download-[a-z]+-users"
+PUBLIC_SURFACES = ["python/skills", "docs", "release", "README.md", "config",
+                   "python/config", "python/scripts/automation/automate.py"]
+
+
+def test_public_surfaces_name_no_org_services():
+    _tracked()  # skips outside a git checkout
+    r = subprocess.run(["git", "grep", "-n", "-i", "-E", ORG_NAMES, "--", *PUBLIC_SURFACES],
+                       cwd=ROOT, capture_output=True, text=True)
+    assert r.stdout.strip() == "", f"org-specific names in public files:\n{r.stdout}"

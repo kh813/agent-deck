@@ -30,7 +30,7 @@ python3 python/scripts/automation/automate.py calendar --days 5
 ### Step 2 — 初回認証（初回のみ）
 
 スクリプトがブラウザを開くので、会社の Google アカウントでログインしてください。
-認証後、トークンが `~/.gemini/seg_skills_calendar_token.json` に保存されます（次回以降は不要）。
+認証後、トークンが `~/.gemini/agent_ui_calendar_token.json` に保存されます（次回以降は不要）。
 
 ### Step 3 — 結果を読み取って要約する
 
@@ -51,7 +51,7 @@ If an error occurs, **do not modify any source files under `python/`** — repor
 |--------|------|
 | `venv not found` | `python3 python/scripts/setup/setup.py` を実行してセットアップ |
 | ブラウザが開かない | スクリプトが出力する認証URLをブラウザで手動で開く |
-| `Token has been expired` | `~/.gemini/seg_skills_calendar_token.json` を削除して再認証 |
+| `Token has been expired` | `~/.gemini/agent_ui_calendar_token.json` を削除して再認証 |
 
 ## 使用例
 

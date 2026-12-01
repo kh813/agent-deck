@@ -41,17 +41,87 @@ SKILL_SCRIPT_ROOTS = [
     PROJECT_ROOT / "python" / "skills-personal",
 ]
 
+# Actions of agent-deck's own (public) scripts.
 ACTIONS = {
-    "clockin":          "routine.py",
-    "clockout":         "routine.py",
-    "docusign":         "download.py",
-    "actionpassport":   "download.py",
-    "sansan":           "download.py",
-    "ext-devices":      "download.py",
     "update-user-data": "chrome_login.py",  # ships with agent-deck (no longer needs the download-* skills)
-    "portal":           "portal_search.py",
     "calendar":         "gcalendar.py",
 }
+
+# Everything else is declared by the skills themselves: a skill that wants a
+# launcher action ships scripts/automate.json, e.g.
+#   {"actions": {"my-export": {"script": "export.py", "label": "...", "dry_run": true}}}
+# ("script" is relative to that scripts/ folder; a bare string works too;
+# "dry_run" = true or the args after the action for the `setup test` check,
+# e.g. ["test", "--dry-run"]). This keeps org-specific action names (an
+# org's internal services) out of this public launcher -- they arrive with
+# the org's catalog skills. First declaration wins (catalog before personal,
+# then by skill name); a skill can't override a built-in action.
+MANIFEST_NAME = "automate.json"
+
+
+def _skill_actions() -> dict:
+    """{action: {"script": Path, "skill": str, "label": str, "dry_run": list|None}}"""
+    import json
+    found: dict = {}
+    for root in SKILL_SCRIPT_ROOTS:
+        if not root.is_dir():
+            continue
+        for manifest in sorted(root.glob(f"*/scripts/{MANIFEST_NAME}")):
+            scripts_dir = manifest.parent
+            try:
+                declared = json.loads(manifest.read_text(encoding="utf-8")).get("actions", {})
+                if not isinstance(declared, dict):
+                    raise ValueError("'actions' must be an object")
+            except (OSError, ValueError, AttributeError) as e:
+                print(f"[WARN] {manifest}: {e}", file=sys.stderr)
+                continue
+            for action, spec in declared.items():
+                if action in ACTIONS or action in found:
+                    continue
+                if isinstance(spec, str):
+                    spec = {"script": spec}
+                if not isinstance(spec, dict) or not isinstance(spec.get("script"), str):
+                    print(f"[WARN] {manifest}: bad entry for '{action}'", file=sys.stderr)
+                    continue
+                script = (scripts_dir / spec["script"]).resolve()
+                if not script.is_relative_to(scripts_dir.resolve()):
+                    print(f"[WARN] {manifest}: '{action}' points outside scripts/", file=sys.stderr)
+                    continue
+                dry = spec.get("dry_run")
+                dry_args = ["--dry-run"] if dry is True else [str(a) for a in dry] if isinstance(dry, list) else None
+                found[action] = {"script": script, "skill": scripts_dir.parent.name,
+                                 "label": str(spec.get("label", "")), "dry_run": dry_args}
+    return found
+
+
+def resolve_action(action: str) -> Path:
+    """Script for an action; FileNotFoundError if unknown or missing."""
+    if action in ACTIONS:
+        return _find_script(ACTIONS[action])
+    spec = _skill_actions().get(action)
+    if spec is None:
+        raise FileNotFoundError(f"不明なアクションです / unknown action: {action} (see --list)")
+    if not spec["script"].is_file():
+        raise FileNotFoundError(f"{spec['script']} not found (declared by skill '{spec['skill']}')")
+    return spec["script"]
+
+
+def print_actions() -> None:
+    print("\nUsage: automate.py <action> [args...]   (Windows: automate.bat)")
+    print("\nBuilt-in actions:")
+    print("  update-user-data   ブラウザのログイン状態を保存 / save the browser login")
+    print("  calendar [--days N] 予定の取得 / calendar events")
+    skill = _skill_actions()
+    if skill:
+        print("\nSkill actions:")
+        for action, spec in skill.items():
+            print(f"  {action:<18} {spec['label'] or ''} ({spec['skill']})".rstrip())
+        checks = [(a, s["dry_run"]) for a, s in skill.items() if s["dry_run"]]
+        if checks:
+            print("\nDry-run checks (setup test):")
+            for action, dry_args in checks:
+                print(f"  automate.py {action} {' '.join(dry_args)}")
+    print()
 
 
 def _find_script(filename: str) -> Path:
@@ -114,21 +184,13 @@ def setup_venv() -> None:
 def main() -> None:
     args = sys.argv[1:]
 
-    if not args or args[0] in ("-h", "--help"):
-        print("\nUsage: python automate.py <action> [args...]")
-        print("\n  出退勤:  clockin / clockout")
-        print("  DL:     docusign / actionpassport / sansan / ext-devices / update-user-data")
-        print("  検索:   portal <query>")
-        print("  予定:   calendar [--days N]\n")
+    if not args or args[0] in ("-h", "--help", "--list"):
+        print_actions()
         sys.exit(0 if args else 1)
 
     action = args[0]
-    if action not in ACTIONS:
-        print(f"不明なオプションです: {action}")
-        sys.exit(1)
-
     try:
-        target = _find_script(ACTIONS[action])
+        target = resolve_action(action)
     except FileNotFoundError as e:
         log(f"エラー: {e}")
         sys.exit(1)

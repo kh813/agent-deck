@@ -133,9 +133,9 @@ skills/<name>.skill   (ZIPアーカイブ / ZIP archive)
 | `python/skills-catalog/` | **skill-catalog の `_default/` から自動同期**したスキル（`.catalog-sync-manifest` で管理し、`_default/` から消えたら削除）と、`skill-catalog download` で手動取得したスキル（同期では消えない）/ Auto-synced from the catalog's `_default/` (manifest-tracked, removed when gone from `_default/`) plus manual `download`s (never removed by sync) | `skills_catalog.py` |
 | `python/skills-personal/` | ユーザーが `my-skills create` で作ったスキル。`upload`/`publish` はここから共有する / The user's own, created via `my-skills create`; `upload`/`publish` share from here | ユーザー |
 
-`skills-catalog/` と `skills-personal/` は git 管理外で、自己更新でも保持されます（`self_update.py` の `_PRESERVED_PYTHON_DIRS`）。v0.2.6 からは `python/scripts/automation/` の `ChromeUserData/`・`ChromeUserData-bundled/`（ask-portal などが使うブラウザのログイン状態）・`scheduled/`（定期実行の設定）・`logs/` も保持します（それ以前は更新のたびに消え、再ログインが必要でした）。旧バージョンは同期分も `skills-personal/` に入れていたため、`skills_catalog.py sync` は起動のたびに `skills-personal/.catalog-sync-manifest` を確認し、そこに載っているスキルだけを `skills-catalog/` へ移します（手動 `download` 分は自作スキルと区別できないため `skills-personal/` に残り、そのまま動作します）。
+`skills-catalog/` と `skills-personal/` は git 管理外で、自己更新でも保持されます（`self_update.py` の `_PRESERVED_PYTHON_DIRS`）。v0.2.6 からは `python/scripts/automation/` の `ChromeUserData/`・`ChromeUserData-bundled/`（ブラウザ自動化スキルが使うログイン状態）・`scheduled/`（定期実行の設定）・`logs/` も保持します（それ以前は更新のたびに消え、再ログインが必要でした）。旧バージョンは同期分も `skills-personal/` に入れていたため、`skills_catalog.py sync` は起動のたびに `skills-personal/.catalog-sync-manifest` を確認し、そこに載っているスキルだけを `skills-catalog/` へ移します（手動 `download` 分は自作スキルと区別できないため `skills-personal/` に残り、そのまま動作します）。
 
-`skills-catalog/` and `skills-personal/` are gitignored and preserved across self-updates (`self_update.py`'s `_PRESERVED_PYTHON_DIRS`). From v0.2.6, `python/scripts/automation/`'s `ChromeUserData/` and `ChromeUserData-bundled/` (the saved browser login ask-portal etc. reuse), `scheduled/` (scheduled-prompt settings) and `logs/` are preserved too (earlier, every update wiped them and forced a re-login). Older versions also put synced skills in `skills-personal/`, so `skills_catalog.py sync` checks for `skills-personal/.catalog-sync-manifest` on every launch and moves exactly the skills listed there into `skills-catalog/` (older manual `download`s can't be told apart from the user's own skills, so they stay in `skills-personal/` and keep working).
+`skills-catalog/` and `skills-personal/` are gitignored and preserved across self-updates (`self_update.py`'s `_PRESERVED_PYTHON_DIRS`). From v0.2.6, `python/scripts/automation/`'s `ChromeUserData/` and `ChromeUserData-bundled/` (the saved browser login that browser-automation skills reuse), `scheduled/` (scheduled-prompt settings) and `logs/` are preserved too (earlier, every update wiped them and forced a re-login). Older versions also put synced skills in `skills-personal/`, so `skills_catalog.py sync` checks for `skills-personal/.catalog-sync-manifest` on every launch and moves exactly the skills listed there into `skills-catalog/` (older manual `download`s can't be told apart from the user's own skills, so they stay in `skills-personal/` and keep working).
 
 起動時のカタログ同期は、`config.toml` が無いインストール（GitHub の公開版）と、agent-deck 自体の開発用 git チェックアウト（`tauri dev`）では行いません。開発中に同期を試すときは `AGENT_DECK_CATALOG_SYNC=1` を設定します。
 The launch-time catalog sync is skipped on installs without `config.toml` (the public GitHub ZIP) and in a development git checkout of agent-deck itself (`tauri dev`); set `AGENT_DECK_CATALOG_SYNC=1` to exercise it from a checkout.
@@ -519,8 +519,8 @@ cp config/config.toml.template config.toml
 | `[drive]` | `org_release_test_file_id` / `org_release_prod_file_id` | 組織内配布ZIP（`package_release.py` がアップロード。§7c）。設定するとメニューの「Update」に組織内チャネルが出現し、GitHub直取得は隠れる（§4） |
 | `[oauth]` | `project_id`（任意） | `gws`（§15）の `client_secret.json` に必要な `project_id` を埋めるためだけの値。Google 側の検証は無いのでプレースホルダで可 |
 | `[gws]` | `enabled` | Google Workspace CLI `gws`（Gmail/Drive/Calendar/Docs/Sheets、§15）の有効化。`[oauth]` のクライアントを流用するため追加クレデンシャル不要。デフォルト `false` |
-| `[company]`（任意 / optional） | `domain` / `portal_url` / `salesforce_url` | 公開版のテンプレートには**宣言されていない**。組織向け `config.toml` がこのセクションを上乗せするオーバーレイという位置づけ |
-| `[template]` | `name` / `url` | PPTX テンプレート |
+| `[company]`（任意 / optional） | `domain` / `portal_url` / その他組織スキルが読むキー（`config.COMPANY`）/ other keys org skills read (`config.COMPANY`) | 公開版のテンプレートには**宣言されていない**。組織向け `config.toml` がこのセクションを上乗せするオーバーレイという位置づけ |
+| `[template]` | `name` / `url` | 組織配布スキルが使うテンプレート（§8）/ template used by org-distributed skills (§8) |
 | `[user]` | `email` | 手動設定のみ。OAuth（Drive/Calendar 等）の `login_hint` として使われる。省略可 — 未設定でも各 OAuth フロー自体のアカウント選択画面で認証できる。ブラウザ自動化系スキルだけは別ロジック（`common.py` の `get_email_account()`）で OS ログイン名 + `[company].domain` から自動判定するフォールバックを持つ |
 | `[notifications]` | `chat_webhook_url` | Google Chat 通知（`notify-chat` スキルが設定を案内） |
 
@@ -635,26 +635,21 @@ Channel resolution is shared with `self_update.py` (`--test` = newest pre-releas
 
 ---
 
-## 8. PPTXテンプレートの変更方法 / Changing the PPTX Template
+## 8. 組織配布スキルが使うファイル・設定 / Files and Settings Used by Org-Distributed Skills
 
-PPTX テンプレートは配布 ZIP に含まれません。ユーザーが `/slide-generator` または `/slide-interviewer` を初めて実行したときに、各スキル同梱の `fetch_template.py` が Google Drive API（OAuth 認証）でダウンロードします。
+組織固有のスキル（社内システムの操作、組織テンプレートを使ったスライド生成など）は、この公開リポジトリには含めず、スキルカタログ（`_default/`）から配布します（§2）。こうしたスキルが使う設定は組織の `config.toml` に置き、スキル自身が読みます。
+Org-specific skills (driving internal systems, generating slides from an org template, etc.) are not in this public repository; they're distributed from the skill catalog's `_default/` (§2). Settings they need live in the org's own `config.toml`, read by the skills themselves.
 
-The PPTX template isn't in the distribution ZIP. Each skill's bundled `fetch_template.py` downloads it via the Google Drive API (OAuth) on first run of `/slide-generator` or `/slide-interviewer`.
+- **`[company]`**: 公開版のテンプレートには宣言しない、組織向けの上乗せセクション（§5）。スキルからは `config.COMPANY`（dict）で任意のキーを読めます。 / An org-only overlay section (§5), not declared in the public template; skills read any key via `config.COMPANY` (a dict).
+- **`[template]`**: テンプレートファイル（PPTX 等）をスキルが初回実行時に Drive から取得する場合の `name` / `url`。 / `name` / `url` of a template file (e.g. PPTX) a skill downloads from Drive on first run.
+- **自動化アクション / Automation actions**: スキルの `scripts/automate.json` で `automate.py <action>` を登録します（§16 参照、`setup test` の dry-run 対象にもなる）。 / A skill's `scripts/automate.json` registers `automate.py <action>` entries (see §16; they also become `setup test` dry-run targets).
 
-- `python/skills-personal/slide-generator/scripts/fetch_template.py` — テンプレートのダウンロード
-- `python/skills-personal/slide-generator/scripts/generate_pptx.py` — PPTX 生成（テンプレート不在時に自動ダウンロード）
+**テンプレート URL を変更したとき / When a template URL changes:**
 
-スライド関連スクリプトは slide-generator / slide-interviewer スキルに同梱され、skill-catalog の `_default/` から配信されます。
+1. 組織の `config.toml` の `[template]` を更新（§5・§7a）— 新規インストールはこのファイルから直接読みます / Update `[template]` in the org's `config.toml` (§5, §7a); new installs read it directly.
+2. ファイル名が変わらない場合、既存ユーザーの `files/` にある旧テンプレートは自動では置き換わりません。旧ファイルを削除してからスキルを実行するよう案内してください。 / If the file name stays the same, the old copy in existing users' `files/` isn't replaced automatically; ask them to delete it, then run the skill.
 
-**テンプレート URL 変更時 / When the template URL changes:**
-
-1. このディレクトリの `config.toml` の `[template]` を更新（§5・§7a）— 新規インストールはこのファイルから直接読みます
-2. 既存ユーザーには、旧テンプレートファイルを手動削除するよう案内（ファイル名が変わらない場合は自動削除されない）:
-   ```
-   files/SEG_PPT_TEMPLATE.pptx を削除してから /slide-generator を実行してください。
-   ```
-
-**Drive でのテンプレート保存形式と容量制限:** ネイティブ PPTX ファイルなら容量制限なし。Google スライド形式のまま保存すると `exportSizeLimitExceeded`（約10MB）で失敗するため、10MB を超えるテンプレートは **ファイル → ダウンロード → Microsoft PowerPoint (.pptx)** で書き出し、Drive に通常ファイルとして（Google スライドに変換せず）再アップロードしてください。
+**Drive でのテンプレート保存形式と容量制限 / Template format and size on Drive:** ネイティブ PPTX ファイルなら容量制限なし。Google スライド形式のまま保存すると `exportSizeLimitExceeded`（約10MB）で失敗するため、10MB を超えるテンプレートは **ファイル → ダウンロード → Microsoft PowerPoint (.pptx)** で書き出し、Drive に通常ファイルとしてアップロードしてください。 / Native PPTX files have no limit; a Google Slides file over ~10MB fails with `exportSizeLimitExceeded`, so export it as .pptx and upload that as a regular file.
 
 ---
 
@@ -937,7 +932,7 @@ Gmail・Drive・Calendar・Docs・Sheets をコマンドラインから操作で
 
 `[gws] enabled` トグル一つで `setup.py`（`init`/`config`/`gws` のいずれでも）が以下を自動で行います — 手作業は不要です:
 
-1. `gws` バイナリを [GitHub Releases](https://github.com/googleworkspace/cli/releases) から `app/bin/gws`（Windows は `gws.exe`）にダウンロード（`slide-generator` スキルの `ensure_marp.py` と同じ、バイナリを直接取得する方式 — Node.js/npm 不要）。`app/bin/` は agy の PTY シェルで PATH に追加済みなので、素の `gws` コマンドとして呼び出せます（`src-tauri/src/pty.rs`）。
+1. `gws` バイナリを [GitHub Releases](https://github.com/googleworkspace/cli/releases) から `app/bin/gws`（Windows は `gws.exe`）にダウンロード（バイナリを直接取得する方式 — Node.js/npm 不要）。`app/bin/` は agy の PTY シェルで PATH に追加済みなので、素の `gws` コマンドとして呼び出せます（`src-tauri/src/pty.rs`）。
 2. `[oauth]` のクライアントを、`gws` が要求する標準スキーマで `~/.config/gws/client_secret.json` として登録（`project_id` フィールドは Google 側の検証は無いため `[oauth] project_id` が空ならプレースホルダを使用）。
 
 **前提条件 / Prerequisites**
@@ -983,10 +978,20 @@ gws sheets +read --spreadsheet SPREADSHEET_ID --range 'Sheet1!A1:C10'
 
 ブラウザ自動化スキルは `SKILL.md`（AI への指示）と `run.py`（実行スクリプト、ユーザーが自然言語で呼び出したときに AI が生成・実行）で構成します。AI が `run.py` を生成する際の一貫性を確保するため、ブラウザ操作は共通ユーティリティ（`chrome_utils.py` 相当の関数群）を使います。
 
-> **配置場所の注意 / Where these live now:** 既存の組織固有スキル（ask-portal・download-* 等）は依存関数を**スキルディレクトリ自身に同梱**する自己完結型です。`python/scripts/automation/common.py`/`chrome_utils.py`/`excel_utils.py` は、新しいスキルを著作する際の参考実装として使えますが、新規スキルは自分のディレクトリ内にこれらの必要な関数を同梱するのが標準です（§2）。
+> **配置場所の注意 / Where these live now:** 組織固有スキルは依存関数を**スキルディレクトリ自身に同梱**する自己完結型です。`python/scripts/automation/common.py`/`chrome_utils.py`/`excel_utils.py` は、新しいスキルを著作する際の参考実装として使えますが、新規スキルは自分のディレクトリ内にこれらの必要な関数を同梱するのが標準です（§2）。
 
-> **Chrome が起動できない Mac への対応 / Macs where Chrome won't launch (v0.2.6):** `common.get_chrome_executable()` は、macOS で普段の Google Chrome を実際に起動できるか（`--version`）を一度だけ確かめ、起動できない（macOS が起動直後に強制終了する事例を確認済み）か Chrome が無い場合は `None` を返します。Playwright はこのとき**内蔵の Chromium** を使い、`get_user_data_dir()` もログイン状態の保存先を `ChromeUserData-bundled/` に切り替えます（Chrome とはバージョンが違うため別フォルダ）。ask-portal などは本体の `common.py` を使うので、スキル側の変更は不要です。ログインし直すときは `automate.py update-user-data`（v0.2.6 から本体に同梱の `chrome_login.py`）を使います。
-> `common.get_chrome_executable()` probes once whether the system Chrome can actually be launched on macOS; if not (macOS SIGKILLing every new launch has been seen for real) or if Chrome is missing, it returns `None`, so Playwright uses its **bundled Chromium**, and `get_user_data_dir()` switches the saved login to `ChromeUserData-bundled/` (a different browser version needs its own profile). Skills such as ask-portal use this `common.py`, so they need no change. To log in again use `automate.py update-user-data` (now `chrome_login.py`, shipped with agent-deck from v0.2.6).
+> **`automate.py` のアクション登録 / Registering `automate.py` actions (v0.3.4):** 公開版の `automate.py` が知っているのは自身のアクション（`update-user-data`・`calendar`）だけです。スキルの実行スクリプトを `automate.py <action>`（venv と Playwright の準備込み）で呼びたいときは、スキルの `scripts/automate.json` で登録します。組織のサービス名を公開リポジトリに書かずに済み、カタログでスキルと一緒に配布されます。
+> The public `automate.py` only knows its own actions (`update-user-data`, `calendar`). To run a skill's script as `automate.py <action>` (with the venv/Playwright bootstrap), register it in the skill's `scripts/automate.json` — no org service names in the public repo, and it travels with the skill through the catalog.
+> ```json
+> {"actions": {
+>   "my-export": {"script": "export.py", "label": "〇〇の一覧 / list of X", "dry_run": true},
+>   "my-search": {"script": "search.py", "label": "〇〇検索 / search X", "dry_run": ["test", "--dry-run"]}
+> }}
+> ```
+> `script` は `scripts/` からの相対パス（外は不可）。`dry_run` は `true`（= `--dry-run`）か、アクション名の後に付ける引数のリストで、`automate.py --list` の「Dry-run checks」と `setup test` の対象になります。同じアクション名はカタログ → 個人の順・スキル名順で先勝ちで、組み込みアクションは上書きできません。 / `script` is relative to `scripts/` (can't point outside). `dry_run` is `true` (= `--dry-run`) or the args after the action name; such actions are listed under "Dry-run checks" by `automate.py --list` and run by `setup test`. First declaration wins (catalog, then personal, by skill name); built-in actions can't be overridden.
+
+> **Chrome が起動できない Mac への対応 / Macs where Chrome won't launch (v0.2.6):** `common.get_chrome_executable()` は、macOS で普段の Google Chrome を実際に起動できるか（`--version`）を一度だけ確かめ、起動できない（macOS が起動直後に強制終了する事例を確認済み）か Chrome が無い場合は `None` を返します。Playwright はこのとき**内蔵の Chromium** を使い、`get_user_data_dir()` もログイン状態の保存先を `ChromeUserData-bundled/` に切り替えます（Chrome とはバージョンが違うため別フォルダ）。ブラウザ自動化スキルは本体の `common.py` を使うので、スキル側の変更は不要です。ログインし直すときは `automate.py update-user-data`（v0.2.6 から本体に同梱の `chrome_login.py`）を使います。
+> `common.get_chrome_executable()` probes once whether the system Chrome can actually be launched on macOS; if not (macOS SIGKILLing every new launch has been seen for real) or if Chrome is missing, it returns `None`, so Playwright uses its **bundled Chromium**, and `get_user_data_dir()` switches the saved login to `ChromeUserData-bundled/` (a different browser version needs its own profile). Browser-automation skills use this `common.py`, so they need no change. To log in again use `automate.py update-user-data` (now `chrome_login.py`, shipped with agent-deck from v0.2.6).
 
 ### 層の役割分担 / Layer Responsibilities
 

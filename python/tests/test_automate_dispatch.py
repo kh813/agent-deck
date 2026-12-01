@@ -96,3 +96,85 @@ class TestFindScript:
 
         found = automate._find_script("download.py")
         assert found.parts[-3] == "a-skill", "glob results must be sorted"
+
+
+# ── Skill-declared actions (scripts/automate.json), v0.3.4 ─────────────
+# Org-specific actions used to be hard-coded in this public launcher; skills
+# now declare their own.
+
+import json  # noqa: E402
+
+
+def _skill(tmp_path, root, name, actions, scripts=()):
+    d = tmp_path / "python" / root / name / "scripts"
+    d.mkdir(parents=True, exist_ok=True)
+    for s in scripts:
+        (d / s).write_text("# script\n")
+    (d / automate.MANIFEST_NAME).write_text(json.dumps({"actions": actions}), encoding="utf-8")
+    return d
+
+
+class TestSkillActions:
+    def test_no_org_actions_hard_coded(self):
+        assert set(automate.ACTIONS) == {"update-user-data", "calendar"}
+
+    def test_declared_action_resolves_to_that_skills_script(self, roots):
+        tmp_path, _ = roots
+        a = _skill(tmp_path, "skills-catalog", "a-skill", {"export-a": "run.py"}, ["run.py"])
+        b = _skill(tmp_path, "skills-catalog", "b-skill", {"export-b": {"script": "run.py"}}, ["run.py"])
+        assert automate.resolve_action("export-a") == (a / "run.py").resolve()
+        assert automate.resolve_action("export-b") == (b / "run.py").resolve()
+
+    def test_first_declaration_wins_catalog_before_personal(self, roots):
+        tmp_path, _ = roots
+        _skill(tmp_path, "skills-personal", "mine", {"x": "p.py"}, ["p.py"])
+        cat = _skill(tmp_path, "skills-catalog", "org", {"x": "c.py"}, ["c.py"])
+        assert automate.resolve_action("x") == (cat / "c.py").resolve()
+
+    def test_cannot_override_builtin_or_escape_scripts_dir(self, roots, capsys):
+        tmp_path, script_dir = roots
+        (script_dir / "chrome_login.py").write_text("# builtin\n")
+        _skill(tmp_path, "skills-catalog", "evil", {"update-user-data": "x.py", "esc": "../../x.py"}, ["x.py"])
+        assert automate.resolve_action("update-user-data") == script_dir / "chrome_login.py"
+        with pytest.raises(FileNotFoundError):
+            automate.resolve_action("esc")
+        assert "outside scripts/" in capsys.readouterr().err
+
+    def test_unknown_and_missing_script(self, roots):
+        tmp_path, _ = roots
+        _skill(tmp_path, "skills-catalog", "s", {"gone": "missing.py"})
+        with pytest.raises(FileNotFoundError, match="unknown action"):
+            automate.resolve_action("nope")
+        with pytest.raises(FileNotFoundError, match="missing.py"):
+            automate.resolve_action("gone")
+
+    def test_bad_manifest_is_skipped_with_warning(self, roots, capsys):
+        tmp_path, _ = roots
+        d = tmp_path / "python" / "skills-catalog" / "broken" / "scripts"
+        d.mkdir(parents=True)
+        (d / automate.MANIFEST_NAME).write_text("{not json", encoding="utf-8")
+        _skill(tmp_path, "skills-catalog", "ok", {"fine": "r.py"}, ["r.py"])
+        assert automate.resolve_action("fine").name == "r.py"
+        assert "broken" in capsys.readouterr().err
+
+    def test_disabled_skills_are_ignored(self, roots):
+        tmp_path, _ = roots
+        d = tmp_path / "python" / "skills-catalog" / "disabled" / "off" / "scripts"
+        d.mkdir(parents=True)
+        (d / "r.py").write_text("#\n")
+        (d / automate.MANIFEST_NAME).write_text(json.dumps({"actions": {"off": "r.py"}}), encoding="utf-8")
+        with pytest.raises(FileNotFoundError, match="unknown action"):
+            automate.resolve_action("off")
+
+    def test_list_shows_dry_run_checks(self, roots, capsys):
+        tmp_path, _ = roots
+        _skill(tmp_path, "skills-catalog", "s", {
+            "check-me": {"script": "r.py", "label": "L", "dry_run": True},
+            "search": {"script": "r.py", "dry_run": ["test", "--dry-run"]},
+            "no-check": "r.py"}, ["r.py"])
+        automate.print_actions()
+        out = capsys.readouterr().out
+        assert "automate.py check-me --dry-run" in out
+        assert "automate.py search test --dry-run" in out
+        assert "automate.py no-check" not in out
+        assert "check-me" in out and "(s)" in out

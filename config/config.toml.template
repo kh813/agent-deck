@@ -54,9 +54,9 @@ chat_webhook_url = ""
 
 # [company] is intentionally not declared here. It's an optional overlay a
 # wrapping project (e.g. an internal fork) can add to its own config.toml to
-# enable company-domain email auto-detection and Salesforce link shortcuts:
+# enable company-domain email auto-detection and settings for org-distributed
+# skills (read via config.COMPANY):
 #
 # [company]
 # domain = "example.com"
 # portal_url = "https://sites.google.com/example.com/portal/home"
-# salesforce_url = "https://your-org.my.salesforce.com/"

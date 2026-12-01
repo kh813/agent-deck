@@ -1,8 +1,7 @@
 """Ensures mermaid.js's browser bundle is vendored locally at scripts/assets/.
 
 Downloaded once from a pinned CDN URL so render_diagram.py can render diagrams
-fully offline afterwards (same download-once-and-vendor idea as
-slide-generator's ensure_marp.py). This project already ships Playwright +
+fully offline afterwards (download once, then vendor). This project already ships Playwright +
 Chromium for browser-automation skills (see setup.py's setup_venv()) and
 mermaid.js is plain client-side JS that runs fine inside that same headless
 browser -- so rendering this way needs no Node.js/npm, unlike the official

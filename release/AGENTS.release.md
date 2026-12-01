@@ -46,9 +46,9 @@ Example:
   "questions": [
     {
       "header": "Search Topic",
-      "question": "社内ポータルの検索内容を教えてください。\nWhat would you like to search for on the internal portal?",
+      "question": "何について調べますか？\nWhat would you like to look up?",
       "type": "text",
-      "placeholder": "e.g., Expense reimbursement"
+      "placeholder": "e.g., Exchange rates this week"
     }
   ]
 }

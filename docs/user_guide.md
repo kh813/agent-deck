@@ -1,7 +1,7 @@
 # agent-deck 利用ガイド / agent-deck User Guide
 
-このツールは、対話形式でさまざまな業務を自動化・効率化するツールです。スライド作成・スケジュール確認などを、AI との会話で操作できます。
-This tool automates and streamlines various business tasks through natural language dialogue. You can create slides, check your schedule, and more — just by talking to the AI.
+このツールは、対話形式でさまざまな業務を自動化・効率化するツールです。ファイルの変換・整理、スケジュール確認、翻訳などを、AI との会話で操作できます。
+This tool automates and streamlines various business tasks through natural language dialogue. You can convert and organize files, check your schedule, translate, and more — just by talking to the AI.
 
 ---
 
@@ -79,8 +79,8 @@ Double-click `agent-deck.exe`.
 初回起動時は以下が自動で実行されます。画面にセットアップの進行状況が表示されます。
 On first launch, the following steps run automatically. Setup progress is shown on screen.
 
-1. **必要なプログラムのセットアップ**（Python 環境・スライド変換ソフトなど）
-   **Required program setup** (Python environment, slide conversion tool, etc.)
+1. **必要なプログラムのセットアップ**（Python 環境など）
+   **Required program setup** (Python environment, etc.)
 2. **スキルの導入** — 組み込みスキル・組織固有スキル（設定されている場合）が自動的に取り込まれます。
    **Skill installation** — built-in skills, plus any org-specific skills (if configured), are pulled in automatically.
 3. **Antigravity CLI (`agy`) のインストール**（見つからない場合、画面の案内に従ってクリック1つでインストールできます）
@@ -202,8 +202,6 @@ Once the tool launches, you can operate it through conversation. Skills can be i
 
 | コマンド / Command | 機能 / Function |
 |-------------------|-----------------|
-| `/slide-interviewer` | 対話形式でスライドを作成 / Create slides through an interview |
-| `/slide-generator` | 用意した内容から直接スライドを生成 / Generate slides directly from prepared content |
 | `/daily-schedule` | 今日・今後の予定を確認 / Check today's and upcoming schedule |
 | `/file-organizer` | files/ フォルダのファイルを整理 / Organize files in the files/ folder |
 | `/gdrive-folder-migrator` | Google Drive フォルダの一括移行 / Bulk migrate a Google Drive folder |
@@ -235,26 +233,13 @@ Once the tool launches, you can operate it through conversation. Skills can be i
 
 ---
 
-## 4. スライドの作り方 / Creating Slides
+## 4. 組織が配布するスキル / Skills Your Organization Distributes
 
-1. 次のように入力してください。
-   Type the following.
-   ```
-   /slide-interviewer
-   ```
-   （または「スライドの作成を手伝って」と言うだけでもOKです）
-   (Or simply say "スライドの作成を手伝って" — that works too.)
+組織によっては、社内システムの操作やスライド作成など、その組織向けのスキルがスキルカタログ（§9）から自動で導入されます。こうしたスキルは組織の中だけで配布され、このガイドの一覧（§3）には載っていません。
+Depending on your organization, org-specific skills (for internal systems, slide creation, etc.) are installed automatically from the skill catalog (§9). They are distributed only within the organization, so they aren't in this guide's list (§3).
 
-2. 「プレゼンの目的は何ですか？」「ターゲットは誰ですか？」といった質問が始まります。
-   You'll be asked questions like "What is the purpose of this presentation?" and "Who is the target audience?"
-
-3. 質問に答えていくと、最後に自動的にパワーポイントファイルが生成されます。
-   As you answer the questions, a PowerPoint file is automatically generated at the end.
-
-### 生成されたファイルの場所 / Where to find the output file
-
-作成されたパワーポイントファイルは、`agent-deck` フォルダ内の `tmp` フォルダの中に保存されます。
-The generated PowerPoint file is saved in the `tmp` folder inside the `agent-deck` folder.
+- 何が使えるかは `/my-skills list`、または「何ができる？」と聞くと確認できます。 / Run `/my-skills list` or just ask "what can you do?" to see what's available.
+- 使い方は、スキル名で呼び出すか、やりたいことを自然な言葉で伝えるだけです。詳しい手順は組織の案内を参照してください。 / Invoke one by name or just describe what you want; see your organization's own instructions for details.
 
 ---
 
@@ -741,7 +726,7 @@ This tool runs entirely on your local computer. Access is restricted to the loca
 
 | 場所 / Location | 用途 / Purpose |
 |---|---|
-| `agent-deck` フォルダ内の `files/`・`tmp/` | ファイル整理・スライド生成などの作業エリア / Working area for file organization, slide generation, etc. |
+| `agent-deck` フォルダ内の `files/`・`tmp/` | ファイル整理などの作業エリア / Working area for file organization, etc. |
 | `Downloads`・`Documents`・`Desktop` 等の標準フォルダ | ユーザーの依頼に基づいたファイル操作（整理・移動など）/ File operations based on your requests |
 
 ### アクセスをブロックされている場所 / What the tool cannot access
