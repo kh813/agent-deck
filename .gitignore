@@ -56,6 +56,9 @@ python/scripts/automation/logs/
 python/scripts/automation/ChromeUserData/
 python/scripts/automation/ChromeUserData-bundled/
 python/scripts/automation/scheduled/
+python/scripts/automation/ChromeUserData*.agent-deck.lock
+# dry-run screenshots (common.get_tmp_dir() -> python/tmp/dryrun/)
+python/tmp/
 
 # Personal skill layer — per-installation, never committed
 python/skills-personal/*
