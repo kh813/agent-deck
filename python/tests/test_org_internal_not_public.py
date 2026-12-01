@@ -1,10 +1,12 @@
 """Org-internal skills must never be in the public repository.
 
-The attendance (TeamSpirit clock-in/out) skill is org-internal: it is
-distributed only through the org's skill catalog (python/skills-personal/ on
-the author's machine, python/skills-catalog/ elsewhere -- both gitignored).
-It used to ship as a standard skill (python/skills/attendance +
-python/scripts/automation/routine.py); removed 2026-12-01."""
+The TeamSpirit clock-in/out skill is org-internal: it is shared only through
+the org's skill catalog (python/skills-personal/ on the author's machine,
+python/skills-catalog/ for whoever imports it -- both gitignored).
+It used to ship as a standard skill named "attendance" (python/skills/attendance
++ python/scripts/automation/routine.py); removed 2026-12-01, renamed to
+"teamspirit" and moved from the catalog's _default/ to its author's own
+catalog folder 2026-12-02."""
 import subprocess
 from pathlib import Path
 
@@ -23,6 +25,7 @@ def _tracked():
 
 def test_attendance_skill_is_not_tracked():
     tracked = _tracked()
+    assert not [p for p in tracked if p.startswith("python/skills/teamspirit/")]
     assert not [p for p in tracked if p.startswith("python/skills/attendance/")]
     assert "python/scripts/automation/routine.py" not in tracked
     assert not [p for p in tracked if p.startswith("python/scripts/attendance/")]
@@ -30,7 +33,8 @@ def test_attendance_skill_is_not_tracked():
 
 def test_org_skill_dirs_stay_ignored():
     _tracked()  # skips outside a git checkout
-    for rel in ("python/skills-personal/attendance/SKILL.md", "python/skills-catalog/attendance/SKILL.md"):
+    for rel in ("python/skills-personal/teamspirit/SKILL.md", "python/skills-catalog/teamspirit/SKILL.md",
+                "python/skills-personal/attendance/SKILL.md", "python/skills-catalog/attendance/SKILL.md"):
         r = subprocess.run(["git", "check-ignore", "-q", rel], cwd=ROOT)
         assert r.returncode == 0, f"{rel} is not gitignored"
 
