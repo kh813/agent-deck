@@ -87,13 +87,13 @@ class TestSetupPySkillsRebuild:
             "Claude Code reads skills from .claude/skills/ and ~/.claude/skills/."
         )
 
-    def test_build_invokes_build_skills_sh(self):
-        """build_skills() must shell out to build-skills.sh."""
-        assert "build-skills.sh" in self._src(), (
-            "setup.py build_skills() does not call build-skills.sh. "
-            "The shell script is the canonical tool for locating SKILL.md files and "
-            "producing .skill ZIP packages."
-        )
+    def test_build_runs_in_process(self):
+        """build_skills() packages skills in Python -- no PowerShell/bash
+        child process on every launch (that was the slow part on Windows)."""
+        src = self._src()
+        body = src[src.index("def build_skills():"):src.index("def setup_venv():")]
+        assert "subprocess" not in body
+        assert "build-skills.ps1\"" not in body and "build-skills.sh\"" not in body
 
 
 # ── 2b. install_skills() cleans up renamed/retired skills from ~/.gemini/ ──

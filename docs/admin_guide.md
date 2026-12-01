@@ -116,7 +116,8 @@ Claude Code reads the same SKILL.md format (`name`/`description` frontmatter) fr
 python/skills/**/<name>/SKILL.md          (公開 / public, 公開リポジトリ自身が同梱)
 python/skills-catalog/**/<name>/SKILL.md  (カタログから / from the catalog: sync + download)
 python/skills-personal/**/<name>/SKILL.md (自作 / the user's own)
-        ↓  build-skills.sh (setup.py 経由)   — 3 ルートをこの順でマージ（同名は先勝ち）/ merges the 3 roots in this order (first wins on a name clash)
+        ↓  setup.py build_skills()   — 3 ルートをこの順でマージ（同名は先勝ち）/ merges the 3 roots in this order (first wins on a name clash)
+        　 （v0.3.3〜 起動ごとの再ビルドは内容が変わったスキルだけを書き換える / since v0.3.3 the per-launch rebuild only rewrites skills whose content changed）
 skills/<name>.skill   (ZIPアーカイブ / ZIP archive)
         ↓  setup.py install_skills()  — render_skill_md(): `python3 python/…` → 絶対パス、`{{PROJECT_ROOT}}` 展開
 .gemini/skills/<name>/SKILL.md   ← agy はここから読み込む / agy reads from here
@@ -184,8 +185,8 @@ Author org-specific skills as self-contained, bundling their dependency scripts 
 
 If multiple SKILL.md files under `.gemini/skills/` share the same `name`, agy warns of a conflict on startup. `setup.py skills rebuild` automatically removes any matching skill from `~/.gemini/skills/` after installing to the project's `.gemini/skills/`, eliminating home-vs-project duplicate conflicts.
 
-名前衝突ポリシー / Name-conflict policy: **標準（`python/skills/`）> カタログ（`python/skills-catalog/`）> 個人（`python/skills-personal/`）** の順で先のものが使われ、後のものは `build-skills` が警告してスキップします。標準スキルはアプリの版と整合している必要があるため上書きできず、組織が配るスキルは個人の同名スキルより優先されます。会社スキルは標準スキルと同名を付けない運用としています。なお、自分で著作して `publish` した管理者の端末では、同期で同じスキルが `skills-catalog/` にも入るため毎回警告が出ますが、内容は同一なので無害です。
-**Common (`python/skills/`) > catalog (`python/skills-catalog/`) > personal (`python/skills-personal/`)** — the first one wins and `build-skills` warns about and skips later copies. Standard skills can't be shadowed (they must match the app version), and org-distributed skills win over a user's same-named personal skill. Company skills avoid reusing a standard skill's name. On the machine of an admin who authored and `publish`ed a skill, sync also installs it into `skills-catalog/`, so the duplicate warning shows on every launch — harmless, the content is identical.
+名前衝突ポリシー / Name-conflict policy: **標準（`python/skills/`）> カタログ（`python/skills-catalog/`）> 個人（`python/skills-personal/`）** の順で先のものが使われ、後のものは `build_skills()` が警告してスキップします。標準スキルはアプリの版と整合している必要があるため上書きできず、組織が配るスキルは個人の同名スキルより優先されます。会社スキルは標準スキルと同名を付けない運用としています。なお、自分で著作して `publish` した管理者の端末では、同期で同じスキルが `skills-catalog/` にも入るため毎回警告が出ますが、内容は同一なので無害です。
+**Common (`python/skills/`) > catalog (`python/skills-catalog/`) > personal (`python/skills-personal/`)** — the first one wins and `build_skills()` warns about and skips later copies. Standard skills can't be shadowed (they must match the app version), and org-distributed skills win over a user's same-named personal skill. Company skills avoid reusing a standard skill's name. On the machine of an admin who authored and `publish`ed a skill, sync also installs it into `skills-catalog/`, so the duplicate warning shows on every launch — harmless, the content is identical.
 
 ---
 

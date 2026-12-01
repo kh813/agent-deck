@@ -133,20 +133,74 @@ def _with_skills_lock(fn):
     return wrapper
 
 
+def _skill_sources(project_root=None):
+    """{skill name: source dir} for every enabled SKILL.md, in build order:
+    roots in _SKILL_ROOT_NAMES order, paths sorted within a root, first one
+    wins on a name clash (later copies are warned about and skipped). One
+    pass over the roots -- scanning them per skill was a measurable part of
+    the per-launch rebuild on Windows."""
+    root = Path(project_root) if project_root else Path(SCRIPT_DIR).parents[2]
+    sources = {}
+    for skill_root in _skill_roots(root):
+        if not skill_root.exists():
+            continue
+        for skill_md in sorted(skill_root.rglob("SKILL.md")):
+            if "disabled" in skill_md.relative_to(skill_root).parts:
+                continue
+            name = skill_md.parent.name
+            if name in sources:
+                print(f"  [WARN] Duplicate skill name '{name}': {sources[name]} vs {skill_md.parent}"
+                      " -- keeping the first one.", file=sys.stderr)
+                continue
+            sources[name] = skill_md.parent
+    return sources
+
+
+def _read_skill_package(path):
+    """{member name: bytes} of a .skill zip, or None if unreadable."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as zf:
+            return {i.filename: zf.read(i) for i in zf.infolist() if not i.is_dir()}
+    except (OSError, zipfile.BadZipFile):
+        return None
+
+
 def build_skills():
+    """Package each skill's SKILL.md as skills/<name>.skill (a zip).
+
+    Runs on every launch (preflight -> skills rebuild), so it's done in
+    Python and only rewrites a package whose SKILL.md actually changed. It
+    used to shell out to build-skills.sh / build-skills.ps1 and recreate all
+    packages every time; on Windows that meant a PowerShell start plus one
+    slow Compress-Archive per skill, and every new file is scanned by
+    Defender -- the launch felt noticeably slower than on the Mac (v0.3.2).
+    build-skills.ps1 is still used by setup.bat's first-time setup, which
+    runs before any Python exists."""
+    import zipfile
     print("==> Building skill packages...")
-    system = platform.system().lower()
-    if system == "windows":
-        subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-             "-File", os.path.join(SCRIPT_DIR, "build-skills.ps1")],
-            check=True, stdin=subprocess.DEVNULL,
-        )
-    else:
-        subprocess.run(
-            ["bash", os.path.join(SCRIPT_DIR, "build-skills.sh")],
-            check=True, stdin=subprocess.DEVNULL,
-        )
+    project_root = Path(SCRIPT_DIR).parents[2]
+    out = project_root / "skills"
+    out.mkdir(exist_ok=True)
+    sources = _skill_sources(project_root)
+    for stale in out.glob("*.skill"):
+        if stale.stem not in sources:
+            stale.unlink()
+    for leftover in out.glob("*.zip"):  # temp files from the old builders
+        leftover.unlink()
+    built = 0
+    for name, src_dir in sources.items():
+        package = out / f"{name}.skill"
+        content = (src_dir / "SKILL.md").read_bytes()
+        if _read_skill_package(package) == {"SKILL.md": content}:
+            continue
+        tmp = out / f".{name}.skill.tmp"
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("SKILL.md", content)
+        os.replace(tmp, package)
+        print(f"  Built: skills/{name}.skill")
+        built += 1
+    print(f"Done: {len(sources)} skill(s) -> skills/ ({built} rebuilt)")
 
 def setup_venv():
     """Create venv and pre-install all Python dependencies."""
@@ -271,16 +325,47 @@ def render_skill_md(text, project_root=None, skill_dir=None):
     return _SKILL_CMD_PATH_RE.sub(command, text)
 
 def _find_source_skill_dir(skill_name, project_root=None):
-    """Where build-skills took <skill_name> from: first enabled match across
-    the roots in build order (same precedence as build-skills.sh)."""
-    root = Path(project_root) if project_root else Path(SCRIPT_DIR).parents[2]
-    for skill_root in _skill_roots(root):
-        if not skill_root.exists():
-            continue
-        for skill_md in sorted(skill_root.rglob("SKILL.md")):
-            if skill_md.parent.name == skill_name and "disabled" not in skill_md.relative_to(skill_root).parts:
-                return skill_md.parent
-    return None
+    """Where build_skills() took <skill_name> from (same precedence)."""
+    return _skill_sources(project_root).get(skill_name)
+
+def _read_tree(directory):
+    """{posix relative path: bytes} of every file under directory, or None
+    if it isn't a directory."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return None
+    return {p.relative_to(directory).as_posix(): p.read_bytes()
+            for p in directory.rglob("*") if p.is_file()}
+
+
+def _write_tree_if_changed(dest, files):
+    """Make dest contain exactly `files` ({relative path: bytes}). Leaves an
+    identical dest untouched: reading is cheap, but deleting and recreating
+    every installed skill on every launch was slow on Windows (each new file
+    is scanned by Defender). Returns True if anything was written."""
+    import shutil
+    dest = Path(dest)
+    if _read_tree(dest) == files:
+        return False
+    if dest.is_dir():
+        shutil.rmtree(dest)
+    elif dest.exists():
+        dest.unlink()
+    for rel, data in files.items():
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    dest.mkdir(parents=True, exist_ok=True)
+    return True
+
+
+def _remove_entry(path):
+    import shutil
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
 
 def _sync_home_skills(local_skills_dir, home_skills_dir, installed, overwrite_unmanaged=True):
     """Mirror the freshly-installed local skills into a per-user skills dir.
@@ -295,6 +380,7 @@ def _sync_home_skills(local_skills_dir, home_skills_dir, installed, overwrite_un
     happening for real. A name never tracked by this manifest (e.g. a skill
     a user created directly in the home dir some other way) is never
     removed; with overwrite_unmanaged=False it is not overwritten either.
+    Unchanged skills are left as they are (see _write_tree_if_changed).
     """
     import shutil
     home_skills_dir = Path(home_skills_dir)
@@ -311,51 +397,56 @@ def _sync_home_skills(local_skills_dir, home_skills_dir, installed, overwrite_un
     managed = []
     for skill_name in installed:
         home_skill = home_skills_dir / skill_name
-        if home_skill.exists():
-            if not overwrite_unmanaged and skill_name not in previously_installed:
-                print(f"  Skipped (user-owned skill with the same name): {home_skill}")
-                continue
-            shutil.rmtree(home_skill)
-        shutil.copytree(os.path.join(local_skills_dir, skill_name), str(home_skill))
+        if home_skill.exists() and not overwrite_unmanaged and skill_name not in previously_installed:
+            print(f"  Skipped (user-owned skill with the same name): {home_skill}")
+            continue
+        _write_tree_if_changed(home_skill, _read_tree(Path(local_skills_dir) / skill_name) or {})
         managed.append(skill_name)
 
-    manifest_path.write_text("\n".join(sorted(managed)))
+    manifest = "\n".join(sorted(managed))
+    if not manifest_path.exists() or manifest_path.read_text() != manifest:
+        manifest_path.write_text(manifest)
 
 
 def install_skills():
+    """Install skills/*.skill into .gemini/skills/ and .claude/skills/ (and
+    the per-user dirs), with SKILL.md path placeholders rendered. Only
+    skills whose rendered content changed are rewritten."""
     print("==> Installing skills to .gemini/skills/ and .claude/skills/...")
-    import zipfile
-    import shutil
-    skills_dir = "skills"
-    gemini_skills_dir = os.path.join(".gemini", "skills")
-    if os.path.exists(gemini_skills_dir):
-        shutil.rmtree(gemini_skills_dir)
-    os.makedirs(gemini_skills_dir)
-    installed = []
-    for skill_file in sorted(os.listdir(skills_dir)):
-        if not skill_file.endswith(".skill"):
+    skills_dir = Path("skills")
+    sources = _skill_sources()
+    desired = {}
+    for package in sorted(skills_dir.glob("*.skill")):
+        skill_name = package.stem
+        files = _read_skill_package(package)
+        if files is None:
+            print(f"  [WARN] Unreadable skill package: {package}")
             continue
-        skill_name = skill_file[:-6]
-        dest = os.path.join(gemini_skills_dir, skill_name)
-        os.makedirs(dest, exist_ok=True)
-        with zipfile.ZipFile(os.path.join(skills_dir, skill_file)) as zf:
-            zf.extractall(dest)
-        skill_md = Path(dest) / "SKILL.md"
-        if skill_md.exists():
-            skill_md.write_text(
-                render_skill_md(skill_md.read_text(encoding="utf-8"),
-                                skill_dir=_find_source_skill_dir(skill_name)),
-                encoding="utf-8")
-        print(f"  Installed: {skill_name}")
-        installed.append(skill_name)
+        if "SKILL.md" in files:
+            text = files["SKILL.md"].decode("utf-8").replace("\r\n", "\n")
+            # Same line endings as the text-mode write this replaced
+            # (CRLF on Windows).
+            files["SKILL.md"] = render_skill_md(text, skill_dir=sources.get(skill_name)) \
+                .replace("\n", os.linesep).encode("utf-8")
+        desired[skill_name] = files
 
     # Claude Code reads the same SKILL.md format (name/description
     # frontmatter) from <project>/.claude/skills/<name>/SKILL.md, so the
-    # project-local copy is a straight mirror of .gemini/skills/.
-    claude_skills_dir = os.path.join(".claude", "skills")
-    if os.path.exists(claude_skills_dir):
-        shutil.rmtree(claude_skills_dir)
-    shutil.copytree(gemini_skills_dir, claude_skills_dir)
+    # project-local copy is a straight mirror of .gemini/skills/. Both are
+    # wholly managed here: anything that isn't a current skill is removed.
+    gemini_skills_dir = Path(".gemini") / "skills"
+    claude_skills_dir = Path(".claude") / "skills"
+    for base in (gemini_skills_dir, claude_skills_dir):
+        if base.exists() and not base.is_dir():
+            base.unlink()
+        base.mkdir(parents=True, exist_ok=True)
+        for entry in base.iterdir():
+            if entry.name not in desired:
+                _remove_entry(entry)
+        for skill_name, files in desired.items():
+            if _write_tree_if_changed(base / skill_name, files) and base == gemini_skills_dir:
+                print(f"  Installed: {skill_name}")
+    installed = list(desired)
 
     # Also install to the per-user dirs, so the skills are found when a
     # session's working folder is not the project root:
@@ -363,8 +454,8 @@ def install_skills():
     # Claude Code. ~/.claude/skills/ is commonly shared with the user's own
     # hand-made skills, so a same-named skill this setup never installed is
     # left untouched there rather than overwritten.
-    _sync_home_skills(gemini_skills_dir, Path.home() / ".gemini" / "skills", installed)
-    _sync_home_skills(claude_skills_dir, Path.home() / ".claude" / "skills", installed,
+    _sync_home_skills(str(gemini_skills_dir), Path.home() / ".gemini" / "skills", installed)
+    _sync_home_skills(str(claude_skills_dir), Path.home() / ".claude" / "skills", installed,
                       overwrite_unmanaged=False)
 
 def trust_project_folder():
@@ -511,7 +602,7 @@ def install_claude_settings(project_root=None):
 # ── setup skills ──────────────────────────────────────────────
 #
 # Three skill roots, built in this order -- on a name clash the FIRST one
-# wins (build-skills.sh/.ps1 warn and skip the later copy):
+# wins (build_skills() warns and skips the later copy):
 #   python/skills/           common   — bundled with every agent-deck install (git-tracked)
 #   python/skills-catalog/   catalog  — installed from the org's Drive skill-catalog
 #                                       (`skills_catalog.py sync` / `download`), gitignored
