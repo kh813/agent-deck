@@ -471,6 +471,7 @@ function App() {
     async (text: string, raw?: string) => { await activeRuntime()?.respondToPrompt(text, raw); },
     [activeRuntime],
   );
+  const dismissPrompt = useCallback(() => { activeRuntime()?.dismissPrompt(); }, [activeRuntime]);
   const changeCwdUnchecked = useCallback(async (dir: string) => { await activeRuntime()?.changeCwd(dir); }, [activeRuntime]);
   // Platform folder-name case rule for the "same or nested folder" check.
   const caseInsensitiveFs = typeof navigator !== "undefined" && /Mac|Win/i.test(navigator.userAgent);
@@ -1974,8 +1975,22 @@ function App() {
                   flexDirection: "column",
                   gap: "8px"
                 }}>
-                  <div style={{ fontSize: "0.85rem", color: "#475569", fontWeight: "600" }}>
-                    {activePrompt.message}
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                    <div style={{ flex: 1, fontSize: "0.85rem", color: "#475569", fontWeight: "600" }}>
+                      {activePrompt.message}
+                    </div>
+                    {/* Always closable: a misdetected prompt must never get
+                        stuck on screen. Answering in the terminal still works. */}
+                    <button
+                      type="button"
+                      className="secondary prompt-dismiss"
+                      onClick={dismissPrompt}
+                      aria-label={t("dismissPrompt")}
+                      title={t("dismissPrompt")}
+                      style={{ padding: "0 8px", lineHeight: "1.6", flexShrink: 0 }}
+                    >
+                      ×
+                    </button>
                   </div>
 
                   {activePrompt.prompt_type === "confirm" && (
@@ -2009,27 +2024,6 @@ function App() {
                           </button>
                         </>
                       )}
-                    </div>
-                  )}
-
-                  {activePrompt.prompt_type === "path" && (
-                    <div>
-                      <button
-                        className="primary"
-                        onClick={async () => {
-                          const selected = await open({
-                            directory: true,
-                            multiple: false,
-                            title: t("selectPromptPath"),
-                          });
-                          if (selected && typeof selected === "string") {
-                            respondToPrompt(selected);
-                          }
-                        }}
-                        style={{ padding: "6px 16px" }}
-                      >
-                        {t("selectFolder")}
-                      </button>
                     </div>
                   )}
 

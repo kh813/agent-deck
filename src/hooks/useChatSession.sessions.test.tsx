@@ -56,6 +56,26 @@ describe("useChatSession with session ids", () => {
     expect(outA).toHaveBeenCalledTimes(1);
   });
 
+  it("dismissPrompt closes the panel without writing to the terminal, and a redraw doesn't reopen it", async () => {
+    const h = renderHook(() => useChatSession({ sessionId: "tab-a", command: "agy" }));
+    await act(async () => {});
+    const prompt = { prompt_type: "confirm", message: "Allow?", options: ["Yes", "No"] };
+    await emit("session-prompt", { session_id: "tab-a", prompt });
+    expect(h.result.current.activePrompt?.message).toBe("Allow?");
+
+    invokes.length = 0;
+    act(() => h.result.current.dismissPrompt());
+    expect(h.result.current.activePrompt).toBeNull();
+    expect(invokes.filter((i) => i.cmd === "write_to_pty")).toEqual([]);
+
+    // The CLI redrawing the same prompt right away stays hidden...
+    await emit("session-prompt", { session_id: "tab-a", prompt });
+    expect(h.result.current.activePrompt).toBeNull();
+    // ...but a different prompt still shows.
+    await emit("session-prompt", { session_id: "tab-a", prompt: { ...prompt, message: "Other?" } });
+    expect(h.result.current.activePrompt?.message).toBe("Other?");
+  });
+
   it("start / send / stop carry the hook's own session id", async () => {
     const a = renderHook(() => useChatSession({ sessionId: "tab-a", command: "agy" }));
     await act(async () => { await a.result.current.startSession("/proj"); });

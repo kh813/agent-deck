@@ -11,7 +11,7 @@ import { isTauri, webClient } from "../lib/webClient";
 import { DEFAULT_SESSION_ID, SessionOutputEvent, SessionPromptEvent, SessionStatusEvent, isForSession } from "../lib/sessions";
 
 export interface PtyPrompt {
-  prompt_type: "confirm" | "path" | "login";
+  prompt_type: "confirm" | "login";
   message: string;
   options?: string[];
   url?: string;
@@ -389,6 +389,13 @@ export function useChatSession({
     }
   }, [sessionId, markPromptAnswered]);
 
+  // Close the prompt panel without answering (the × button). The CLI keeps
+  // whatever it is showing; the user can still answer in the terminal. The
+  // same prompt re-reported while the CLI redraws stays hidden.
+  const dismissPrompt = useCallback(() => {
+    markPromptAnswered();
+  }, [markPromptAnswered]);
+
   // Change working directory and restart PTY
   const changeCwd = useCallback(
     async (newCwd: string) => {
@@ -475,6 +482,7 @@ export function useChatSession({
     stopSession,
     sendMessage,
     respondToPrompt,
+    dismissPrompt,
     changeCwd,
   };
 }

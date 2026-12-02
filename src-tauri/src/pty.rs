@@ -283,7 +283,7 @@ struct PtyOutputPayload {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PtyPromptPayload {
-    pub prompt_type: String, // "confirm" | "path" | "login"
+    pub prompt_type: String, // "confirm" | "login"
     pub message: String,
     pub options: Option<Vec<String>>,
     pub url: Option<String>,
@@ -344,12 +344,10 @@ fn re_permission_cmd() -> &'static Regex {
 
 fn re_confirm() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)(confirm|proceed|are you sure|y/n|yes/no)[\s\S]*?\[([yY]/[nN]|[yY]es/[nN]o)\]").unwrap())
-}
-
-fn re_path() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)(enter|select|input)\s+[\s\S]*?(path|folder|directory|destination)").unwrap())
+    // Keyword and "[y/N]" on the SAME line, close together: the prompt window
+    // (PromptWindow) joins up to 2 KB of consecutive output, and an unbounded
+    // `[\s\S]*?` let unrelated lines combine into a false prompt (v0.3.5-rc1).
+    RE.get_or_init(|| Regex::new(r"(?i)\b(confirm|proceed|are you sure|y/n|yes/no)\b[^\r\n]{0,80}?\[([yY]/[nN]|[yY]es/[nN]o)\]").unwrap())
 }
 
 // Strip ANSI helper on backend to parse clean prompt patterns
@@ -532,16 +530,11 @@ pub fn detect_prompts(text: &str) -> Option<PtyPromptPayload> {
         });
     }
 
-    // 4. Path Input prompt
-    if re_path().is_match(text) {
-        return Some(PtyPromptPayload {
-            prompt_type: "path".to_string(),
-            message: "Folder path input requested.".to_string(),
-            options: None,
-            url: None,
-            inputs: None,
-        });
-    }
+    // (A "Folder path input requested." detector used to live here. No engine
+    // we run (agy, Claude Code) asks for a path that way, and its pattern --
+    // "enter/select/input" followed anywhere later by "path/folder/directory/
+    // destination" -- matched ordinary output once PromptWindow started joining
+    // chunks, popping up an un-dismissable panel (v0.3.5-rc1). Removed.)
 
     None
 }
@@ -1943,12 +1936,36 @@ mod tests {
     }
 
     #[test]
-    fn test_detect_path_prompt() {
-        let raw_path = "Enter installation directory path: ";
-        let prompt = detect_prompts(raw_path);
-        assert!(prompt.is_some());
-        let p = prompt.unwrap();
-        assert_eq!(p.prompt_type, "path");
+    fn ordinary_output_mentioning_enter_and_folder_is_not_a_prompt() {
+        // Regression (v0.3.5-rc1): these used to raise "Folder path input
+        // requested." -- a panel with no way to dismiss it.
+        for text in [
+            "Enter installation directory path: ",
+            "To activate the skill, press Enter to\n  continue. Saved to: python/skills-catalog/x/ (catalog folder)\n",
+            "Select a skill below.\n... lots of output ...\nSaved to the destination folder\n",
+        ] {
+            assert!(detect_prompts(text).is_none(), "false prompt for: {text:?}");
+        }
+    }
+
+    #[test]
+    fn prompt_window_does_not_join_unrelated_lines_into_a_prompt() {
+        let mut win = PromptWindow::default();
+        let t0 = std::time::Instant::now();
+        assert!(win.push_clean("Please confirm the settings below.\n", t0).is_none());
+        assert!(win
+            .push_clean("Options are shown as [y/N] in the docs.\n", t0 + std::time::Duration::from_millis(4))
+            .is_none(), "keyword and [y/N] on different lines must not match");
+        assert!(win.push_clean("press Enter to\n", t0 + std::time::Duration::from_millis(8)).is_none());
+        assert!(win.push_clean("open the catalog folder\n", t0 + std::time::Duration::from_millis(12)).is_none());
+    }
+
+    #[test]
+    fn confirm_prompt_still_detected_on_one_line() {
+        for text in ["Proceed? [y/N] ", "Are you sure you want to delete it? [yes/no]", "Confirm [Y/n]: "] {
+            let p = detect_prompts(text).unwrap_or_else(|| panic!("missed: {text:?}"));
+            assert_eq!(p.prompt_type, "confirm");
+        }
     }
 
     #[tokio::test]

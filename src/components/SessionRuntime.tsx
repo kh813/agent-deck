@@ -34,6 +34,7 @@ export interface RuntimeApi {
   stopSession: () => Promise<void>;
   sendMessage: (text: string) => Promise<void>;
   respondToPrompt: (text: string, rawInput?: string) => Promise<void>;
+  dismissPrompt: () => void;
   changeCwd: (cwd: string) => Promise<void>;
   showStatusMessage: (text: string, autoClear?: boolean) => void;
   noteTerminalInput: (data: string) => void;
@@ -144,6 +145,7 @@ export function SessionRuntime(props: Props) {
       stopSession: () => chatRef.current.stopSession(),
       sendMessage: (t) => chatRef.current.sendMessage(t),
       respondToPrompt: (t, r) => chatRef.current.respondToPrompt(t, r),
+      dismissPrompt: () => chatRef.current.dismissPrompt(),
       changeCwd: (c) => chatRef.current.changeCwd(c),
       showStatusMessage: (t, a) => chatRef.current.showStatusMessage(t, a),
       noteTerminalInput: (d) => chatRef.current.noteTerminalInput(d),
