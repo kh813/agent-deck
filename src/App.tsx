@@ -16,7 +16,7 @@ import { isNewerInstalled, isTestKind, isUpdateBannerVisible, lastCheckStore, sh
 import { baseName, pickImageFile, promptTextForPaths, saveClipboardImage, saveImageBlob } from "./lib/imageAttach";
 import { Attachment, AttachmentKind, MAX_ATTACHMENTS, addAttachments, canSend, composeMessage, removeAttachment } from "./lib/attachments";
 import { AttachmentChips, ImageAttachButton } from "./components/ImageAttachButton";
-import { RESTART_DELAY_MS, decideAfterSelfUpdate } from "./lib/selfUpdateRestart";
+import { finishSelfUpdateFlow } from "./lib/selfUpdateRestart";
 import {
   MAX_TABS, SessionOutputEvent, SessionStatusEvent, Tab, addTab, canAddTab,
   findFolderConflict, isForSession, newSessionId, nextActiveAfterClose, removeTab, renameTab, tabLabel,
@@ -300,6 +300,9 @@ function App() {
   // previous session's exit, which used to be taken as "update complete".
   const agentUpdateActiveRef = useRef(false);
   const selfUpdateActiveRef = useRef(false);
+  // From the "Update now" click until the relaunch (or until it's clear no
+  // restart follows): blocks starting another update in between.
+  const selfUpdateLockRef = useRef(false);
   const selfUpdateStartedAtRef = useRef(0);
   const [isInstallTerminalOpen, setIsInstallTerminalOpen] = useState(false);
 
@@ -634,6 +637,8 @@ function App() {
   useEffect(() => {
     const unsub = subscribeToTauriEvent(
       listen<string>("check-self-update-requested", (event) => {
+        // An update is already running or restarting: nothing to check.
+        if (selfUpdateLockRef.current) return;
         const kind = event.payload === "org-prod" || event.payload === "org-test"
           ? event.payload
           : "github";
@@ -825,23 +830,25 @@ function App() {
 
   // After "Update to ...": restart into the new version when the update
   // really installed one (lib/selfUpdateRestart.ts); otherwise say why not.
+  // The update button stays disabled until the relaunch; it's unlocked only
+  // when no restart happens.
   const finishSelfUpdate = useCallback(async (startedAtMs: number) => {
-    const outcome = await decideAfterSelfUpdate(
-      () => invoke<boolean>("self_update_applied", { startedAtMs }),
-    );
-    if (outcome === "restart") {
-      showStatusMessage(t("selfUpdateRestarting"), false);
-      await new Promise((r) => setTimeout(r, RESTART_DELAY_MS));
-      try {
-        await invoke("restart_after_update");
-      } catch {
+    await finishSelfUpdateFlow({
+      applied: () => invoke<boolean>("self_update_applied", { startedAtMs }),
+      wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+      restart: async () => { await invoke("restart_after_update"); },
+      onRestarting: () => showStatusMessage(t("selfUpdateRestarting"), false),
+      onRestartFailed: () => {
         // Couldn't relaunch (e.g. a dev build): fall back to asking.
         showStatusMessage(t("selfUpdateAppliedRestart"), false);
         alert(t("selfUpdateAppliedRestart"));
-      }
-    } else {
-      showStatusMessage(t("selfUpdateNotApplied"));
-    }
+      },
+      onNotApplied: () => showStatusMessage(t("selfUpdateNotApplied")),
+      unlock: () => {
+        selfUpdateLockRef.current = false;
+        setIsSelfUpdating(false);
+      },
+    });
   }, [showStatusMessage, lang]);
 
   // Track which tab owns an in-flight install / update / self-update so
@@ -861,7 +868,8 @@ function App() {
         if (event.payload === "error" && isSelfUpdating && selfUpdateActiveRef.current) {
           selfUpdateActiveRef.current = false;
           maintenanceSessionIdRef.current = null;
-          setIsSelfUpdating(false);
+          // isSelfUpdating stays true: finishSelfUpdate unlocks it only if
+          // no restart follows.
           void finishSelfUpdate(selfUpdateStartedAtRef.current);
           return;
         }
@@ -886,7 +894,8 @@ function App() {
             // here: the running process's own version can't change without
             // an actual restart, so self_update.py apply's own completion
             // (this process exiting) is the whole signal -- just relay it.
-            setIsSelfUpdating(false);
+            // isSelfUpdating stays true: finishSelfUpdate unlocks it only if
+            // no restart follows.
             void finishSelfUpdate(selfUpdateStartedAtRef.current);
           }
         }
@@ -1013,6 +1022,10 @@ function App() {
   // project root from its file path, so no explicit cwd is needed here --
   // start_pty falls back to the project root on its own.
   const handleUpdateSelf = async () => {
+    // Synchronous guard: a second click before React re-renders the button
+    // as disabled, or while the finished update is restarting.
+    if (selfUpdateLockRef.current) return;
+    selfUpdateLockRef.current = true;
     try {
       setIsSelfUpdating(true);
 
@@ -1036,6 +1049,7 @@ function App() {
       });
     } catch (e: any) {
       selfUpdateActiveRef.current = false;
+      selfUpdateLockRef.current = false;
       maintenanceSessionIdRef.current = null;
       setIsSelfUpdating(false);
       showStatusMessage("", true);
