@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import "@xterm/xterm/css/xterm.css";
-import { computeFitSize } from "../lib/terminalFit";
+import { computeFitSize, ptyColsFor } from "../lib/terminalFit";
 import { registerWrappedUrlLinkProvider } from "../lib/wrappedUrlLinkProvider";
 import { MIN_CONTRAST_RATIO, TerminalTheme } from "../utils/themes";
 import { hasText, isManualPasteKey, pickImageFile } from "../lib/imageAttach";
@@ -79,9 +79,12 @@ export function TerminalView({
     // misses since it only follows xterm's own `isWrapped` flag.
     const linkProvider = registerWrappedUrlLinkProvider(term, (_event, uri) => {
       openUrl(uri);
-    });
-    term.loadAddon(new Unicode11Addon());
-    term.unicode.activeVersion = "11";
+    }, (t) => ptyColsFor(t.cols));
+    // Grapheme-cluster widths (emoji + variation selector, skin tones, ZWJ
+    // sequences, flags = 2 cells), matching how Claude Code measures text.
+    // Unicode11Addon counted e.g. a ZWJ family as 6 cells and a skin-toned
+    // emoji as 4, pushing line ends past the right edge.
+    term.loadAddon(new UnicodeGraphemesAddon());
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
@@ -156,8 +159,9 @@ export function TerminalView({
       recordTerminalRender();
     });
 
+    // The agent is told a few columns fewer than xterm shows (ptyColsFor).
     let lastReportedSize = { rows: term.rows, cols: term.cols };
-    onResize?.(lastReportedSize);
+    onResize?.({ rows: term.rows, cols: ptyColsFor(term.cols) });
 
     // Only notify the PTY when the row/col grid actually changes - a resize
     // (SIGWINCH-equivalent) makes agy redraw its whole UI from scratch, and
@@ -168,7 +172,7 @@ export function TerminalView({
     const reportSizeIfChanged = () => {
       if (term.rows !== lastReportedSize.rows || term.cols !== lastReportedSize.cols) {
         lastReportedSize = { rows: term.rows, cols: term.cols };
-        onResize?.(lastReportedSize);
+        onResize?.({ rows: term.rows, cols: ptyColsFor(term.cols) });
       }
     };
 
@@ -295,7 +299,7 @@ export function TerminalView({
         const size = computeFitSize(terminalRef.current, containerRef.current.clientWidth - paddingX, containerRef.current.clientHeight - paddingY);
         if (size) {
           terminalRef.current.resize(size.cols, size.rows);
-          onResize?.({ rows: size.rows, cols: size.cols });
+          onResize?.({ rows: size.rows, cols: ptyColsFor(size.cols) });
         }
       }
     }

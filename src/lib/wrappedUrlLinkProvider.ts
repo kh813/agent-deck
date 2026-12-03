@@ -30,11 +30,15 @@ function isValidMatch(candidate: string): boolean {
 // xterm never marks those continuation rows as `isWrapped`, so the stock
 // WebLinksAddon (which only follows `isWrapped`) can't detect a URL that
 // wraps that way, even though visually it looks identical to a real wrap.
+// The program wraps at the width it was told (the PTY's columns), which can
+// be a few columns short of term.cols (see terminalFit.ts ptyColsFor).
+let wrapColsFor: (term: Terminal) => number = (term) => term.cols;
+
 function isContinuationRow(term: Terminal, row: number, line: IBufferLine): boolean {
   if (line.isWrapped) return true;
   const prev = term.buffer.active.getLine(row - 1);
   if (!prev) return false;
-  return prev.translateToString(true).length >= term.cols;
+  return prev.translateToString(true).length >= Math.min(term.cols, wrapColsFor(term));
 }
 
 // Builds the logical line containing row `y` by joining it with any
@@ -140,11 +144,18 @@ function computeLinks(term: Terminal, bufferLineNumber: number, handler: (event:
 // program itself (not just xterm's own auto-wrap). See isContinuationRow.
 export function registerWrappedUrlLinkProvider(
   term: Terminal,
-  handler: (event: MouseEvent, uri: string) => void
+  handler: (event: MouseEvent, uri: string) => void,
+  wrapCols: (term: Terminal) => number = (t) => t.cols
 ): IDisposable {
   const provider: ILinkProvider = {
     provideLinks(bufferLineNumber, callback) {
-      callback(computeLinks(term, bufferLineNumber, handler));
+      const prev = wrapColsFor;
+      wrapColsFor = wrapCols;
+      try {
+        callback(computeLinks(term, bufferLineNumber, handler));
+      } finally {
+        wrapColsFor = prev;
+      }
     },
   };
   return term.registerLinkProvider(provider);

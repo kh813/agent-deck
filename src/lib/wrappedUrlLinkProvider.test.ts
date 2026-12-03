@@ -18,9 +18,9 @@ function captureProvider(term: Terminal) {
   return () => captured!;
 }
 
-async function findLinks(term: Terminal, row: number): Promise<any[]> {
+async function findLinks(term: Terminal, row: number, wrapCols?: (t: Terminal) => number): Promise<any[]> {
   const provider = captureProvider(term);
-  registerWrappedUrlLinkProvider(term, vi.fn());
+  registerWrappedUrlLinkProvider(term, vi.fn(), wrapCols);
   return new Promise((resolve) => provider().provideLinks(row, (links) => resolve(links ?? [])));
 }
 
@@ -59,6 +59,17 @@ describe("registerWrappedUrlLinkProvider", () => {
 
     const links = await findLinks(term, 2);
     expect(links.map((l) => l.text)).toEqual([url]);
+  });
+
+  it("detects a URL the program hard-wrapped at the narrower PTY width", async () => {
+    // xterm shows 24 columns, the program was told 20 (terminalFit ptyColsFor).
+    const term = new Terminal({ cols: 24, rows: 5, allowProposedApi: true });
+    const url = "https://example.com/abcdefghijklmnopqrstuvwxyz";
+    await write(term, url.slice(0, 20) + "\r\n" + url.slice(20));
+
+    expect((await findLinks(term, 2, () => 20)).map((l) => l.text)).toEqual([url]);
+    // Without knowing the PTY width the two rows aren't joined.
+    expect((await findLinks(term, 2)).map((l) => l.text)).not.toEqual([url]);
   });
 
   it("does not join across a genuine short line followed by unrelated text", async () => {

@@ -1,32 +1,43 @@
 import { describe, expect, it } from "vitest";
 import { Terminal } from "@xterm/xterm";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 
-describe("xterm.js Unicode11Addon compatibility", () => {
-  it("throws an error when loading the addon without allowProposedApi", () => {
-    const term = new Terminal({
-      allowProposedApi: false, // default
-    });
-    const addon = new Unicode11Addon();
+function graphemeTerminal(cols = 80): Terminal {
+  const term = new Terminal({ cols, rows: 5, allowProposedApi: true });
+  term.loadAddon(new UnicodeGraphemesAddon());
+  return term;
+}
 
-    // It should throw because the addon uses proposed APIs
-    expect(() => {
-      term.loadAddon(addon);
-    }).toThrow("You must set the allowProposedApi option to true to use proposed API");
+function cursorXAfter(term: Terminal, text: string): Promise<number> {
+  return new Promise((resolve) =>
+    term.write("\x1b[2J\x1b[H" + text, () => resolve(term.buffer.active.cursorX)),
+  );
+}
+
+describe("xterm.js UnicodeGraphemesAddon", () => {
+  it("throws when loaded without allowProposedApi", () => {
+    const term = new Terminal({ allowProposedApi: false });
+    expect(() => term.loadAddon(new UnicodeGraphemesAddon())).toThrow(
+      "You must set the allowProposedApi option to true to use proposed API",
+    );
   });
 
-  it("successfully sets unicode.activeVersion when allowProposedApi is true", () => {
-    const term = new Terminal({
-      allowProposedApi: true,
-    });
-    const addon = new Unicode11Addon();
-    term.loadAddon(addon);
+  it("activates grapheme-aware widths on load", () => {
+    expect(graphemeTerminal().unicode.activeVersion).toBe("15-graphemes");
+  });
 
-    // This should not throw and should set the active version correctly
-    expect(() => {
-      term.unicode.activeVersion = "11";
-    }).not.toThrow();
-    
-    expect(term.unicode.activeVersion).toBe("11");
+  // Claude Code measures each of these as 2 cells (Bun.stringWidth). With
+  // Unicode11Addon xterm counted the ZWJ family as 6 and the skin-toned thumb
+  // as 4, so lines containing them ran past the right edge and wrapped.
+  it.each([
+    ["ZWJ family", "👨‍👩‍👧"],
+    ["skin tone", "👍🏻"],
+    ["flag", "🇯🇵"],
+    ["emoji presentation selector", "⚠️"],
+    ["keycap", "1️⃣"],
+    ["wide emoji", "📷"],
+    ["CJK", "日"],
+  ])("counts a %s as 2 cells", async (_label, text) => {
+    expect(await cursorXAfter(graphemeTerminal(), text)).toBe(2);
   });
 });

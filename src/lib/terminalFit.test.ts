@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Terminal } from "@xterm/xterm";
-import { computeFitSize } from "./terminalFit";
+import { computeFitSize, PTY_COLS_MARGIN, ptyColsFor } from "./terminalFit";
 
 function fakeTerminal(cellWidth: number, cellHeight: number): Terminal {
   return {
@@ -39,5 +39,18 @@ describe("computeFitSize", () => {
 
     const noRenderService = { _core: {} } as unknown as Terminal;
     expect(computeFitSize(noRenderService, 100, 100)).toBeNull();
+  });
+});
+
+describe("ptyColsFor", () => {
+  it("tells the agent a few columns fewer than xterm shows", () => {
+    expect(PTY_COLS_MARGIN).toBe(4);
+    expect(ptyColsFor(100)).toBe(96);
+    expect(ptyColsFor(40)).toBe(36);
+  });
+
+  it("keeps the full width on very narrow terminals", () => {
+    expect(ptyColsFor(39)).toBe(39);
+    expect(ptyColsFor(2)).toBe(2);
   });
 });

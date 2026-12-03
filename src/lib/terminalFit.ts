@@ -29,3 +29,17 @@ export function computeFitSize(
     rows: Math.max(1, Math.floor(heightPx / dimensions.css.cell.height)),
   };
 }
+
+// Columns the agent (PTY) is told about, kept a few short of what xterm.js
+// actually shows. The agent lays out each line by its own idea of character
+// widths (Claude Code: Bun.stringWidth); wherever xterm.js counts a line
+// wider -- an emoji sequence, a font/ConPTY quirk -- the last characters used
+// to wrap onto the next row, and the agent's cursor-up redraw then landed one
+// row off, garbling the whole view. With a spare margin such an overflow
+// stays on its row instead. Very narrow terminals get no margin.
+export const PTY_COLS_MARGIN = 4;
+const MIN_COLS_FOR_MARGIN = 40;
+
+export function ptyColsFor(termCols: number): number {
+  return termCols >= MIN_COLS_FOR_MARGIN ? termCols - PTY_COLS_MARGIN : termCols;
+}
