@@ -319,3 +319,21 @@ OS ごとに異なるコマンドを実行したい場合は、`pre_launch_macos
 3. GitHub Actions 上で自動的にコンパイルが走り、バイナリが ZIP にパッケージングされて自動公開されます。
 
 先にテスト版で動作確認してから本番公開したい場合は、タグ名に `v0.0.2-rc1` のようなプレリリース識別子を付けてください。GitHub 上で pre-release として公開され、既存インストールの自動アップデートには一切配信されません。詳細は [管理者ガイド「テスト→本番の昇格フロー」](docs/admin_guide.md#テスト本番の昇格フロー--test-then-promote-flow) を参照してください。
+
+---
+
+## 🔐 Code Signing Policy / コード署名ポリシー
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Windows release binaries (`agent-deck.exe`) are built from the public source code in this repository via GitHub Actions (`.github/workflows/release.yml`) and submitted to SignPath for Authenticode code signing.
+
+### Team Roles
+* **Authors / Maintainers:** [`@kh813`](https://github.com/kh813) — trusted to commit and maintain source code in this repository.
+* **Reviewers:** [`@kh813`](https://github.com/kh813) — reviews external pull requests prior to merge.
+* **Approvers:** [`@kh813`](https://github.com/kh813) — reviews and approves code signing requests for release builds.
+
+### Privacy Policy
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+`agent-deck` does not include telemetry, crash-reporting, or analytics services. Network requests occur only when explicitly initiated or configured by the user or administrator (such as running a user-selected AI CLI engine, checking GitHub Releases for updates, or syncing an optional Google Drive skill catalog).

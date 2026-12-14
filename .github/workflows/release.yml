@@ -9,6 +9,7 @@ jobs:
   publish-tauri:
     permissions:
       contents: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +101,83 @@ jobs:
         run: |
           codesign --force --deep --sign - src-tauri/target/aarch64-apple-darwin/release/bundle/macos/agent-deck.app
           codesign --verify --deep --strict src-tauri/target/aarch64-apple-darwin/release/bundle/macos/agent-deck.app
+
+      # Windows Authenticode signing via SignPath Foundation (free for OSS).
+      # Runs on stable tags only (vX.Y.Z, not prereleases like vX.Y.Z-rc1):
+      # SignPath Foundation requires manual approver confirmation per request
+      # and enforces yearly signature/size quotas, so RC iterations stay fast
+      # and unsigned while production releases are signed. Activates
+      # automatically once SIGNPATH_API_TOKEN and SIGNPATH_ORGANIZATION_ID are
+      # set; skipped cleanly until then.
+      - name: check SignPath configuration
+        id: signpath
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          IS_PRERELEASE: ${{ steps.channel.outputs.is_prerelease }}
+        run: |
+          if ($env:IS_PRERELEASE -eq 'true') {
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "::notice::Pre-release tag detected — skipping SignPath Windows code signing (stable tags only)."
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID)) {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "SignPath Windows code signing is enabled."
+          } else {
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "::notice::SIGNPATH_API_TOKEN or SIGNPATH_ORGANIZATION_ID is not set — skipping Windows code signing."
+          }
+
+      - name: upload unsigned Windows binary for SignPath
+        id: upload-unsigned-win
+        if: matrix.platform == 'windows-latest' && steps.signpath.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-deck-win-unsigned
+          path: src-tauri/target/release/agent-deck.exe
+          retention-days: 1
+
+      - name: sign Windows binary with SignPath
+        if: matrix.platform == 'windows-latest' && steps.signpath.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'agent-deck' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-win.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: src-tauri/target/release/signed
+
+      - name: verify and apply signed Windows binary
+        if: matrix.platform == 'windows-latest' && steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+        run: |
+          $signed = "src-tauri/target/release/signed/agent-deck.exe"
+          if (-not (Test-Path $signed)) {
+            Write-Error "Signed binary not found at $signed"
+            Get-ChildItem -Recurse "src-tauri/target/release/signed" -ErrorAction SilentlyContinue
+            exit 1
+          }
+          $sig = Get-AuthenticodeSignature -FilePath $signed
+          Write-Host "Authenticode signature status: $($sig.Status)"
+          if ($sig.SignerCertificate) {
+            Write-Host "Signer: $($sig.SignerCertificate.Subject)"
+          }
+          if ($env:SIGNPATH_SIGNING_POLICY_SLUG -eq 'test-signing') {
+            if (-not $sig.SignerCertificate -or $sig.Status -eq 'HashMismatch') {
+              Write-Error "Test-signed binary has missing/corrupted signature (status: $($sig.Status)) — refusing to publish."
+              exit 1
+            }
+          } elseif ($sig.Status -ne 'Valid') {
+            Write-Error "Signed binary failed Authenticode verification (status: $($sig.Status)) — refusing to publish."
+            exit 1
+          }
+          Copy-Item -Path $signed -Destination "src-tauri/target/release/agent-deck.exe" -Force
 
       - name: put the product's AGENTS.md / CLAUDE.md at the root
         shell: bash

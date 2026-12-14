@@ -502,6 +502,46 @@ git push origin v0.0.22-rc1
 open https://github.com/kh813/agent-deck/releases
 ```
 
+#### Windows コード署名（SignPath Foundation）/ Windows Code Signing (SignPath Foundation)
+
+`.github/workflows/release.yml` は、OSS 向け無料コード署名サービス **SignPath Foundation** による `agent-deck.exe` の Authenticode 署名に対応しています。**安定版タグ（`vX.Y.Z`）のみ署名対象**とし、`vX.Y.Z-rc1` 等の pre-release タグではスキップします（SignPath Foundation には手動承認の手間と年間署名回数・容量のクォータがあるため）。また、GitHub Secrets が未設定の間も自動的にスキップされるため、申請完了前でもリリースビルド自体は従来どおり動作します。
+
+`.github/workflows/release.yml` supports Authenticode signing of `agent-deck.exe` via **SignPath Foundation** (free for open-source projects). Signing runs on **stable tags (`vX.Y.Z`) only** and is skipped on pre-release tags like `vX.Y.Z-rc1` (to avoid manual approval overhead and preserve yearly SignPath quotas during RC iterations). Until the GitHub Secrets below are configured, signing is also skipped cleanly so release builds keep working during onboarding.
+
+> **本番リリース時の注意 / Note when shipping production:** SignPath 導入後は、pre-release（`-rcN`）の「Set as a pre-release」チェックを外すだけの昇格だと未署名のバイナリが本番配信されてしまいます。RC で動作確認が終わったら、本番用にクリーンな安定版タグ（例: `v0.3.7`）を切って push し、署名付きバイナリで公開してください。
+
+**有効化手順 / Onboarding Steps:**
+
+1. `README.md` の Code Signing Policy を `main` にプッシュした状態で、[SignPath Foundation](https://signpath.org/) から OSS プランを申請する（対象リポジトリ: `https://github.com/kh813/agent-deck`）。
+2. 審査通過後、SignPath 管理画面で以下を設定する：
+   - **Trusted Build System:** GitHub Actions（`kh813/agent-deck`、ワークフロー `.github/workflows/release.yml`）
+   - **Project:** slug `agent-deck`
+   - **Signing Policy:** `release-signing`（Approver にメンテナを指定）
+   - **Artifact Configuration:** `actions/upload-artifact` が作る ZIP 内の `agent-deck.exe` に Authenticode 署名する設定（例）：
+     ```xml
+     <?xml version="1.0" encoding="utf-8" ?>
+     <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+       <zip-file>
+         <pe-file-set>
+           <include path="agent-deck.exe" />
+           <for-each>
+             <authenticode-sign />
+           </for-each>
+         </pe-file-set>
+       </zip-file>
+     </artifact-configuration>
+     ```
+   - **API Token:** CI Submit 用ユーザーを作成してトークンを発行
+3. GitHub リポジトリの **Settings → Secrets and variables → Actions** に以下を登録する：
+   - **Secrets（必須 / Required）:**
+     - `SIGNPATH_API_TOKEN` — SignPath の API トークン
+     - `SIGNPATH_ORGANIZATION_ID` — SignPath の Organization ID（Variables 側でも可）
+   - **Variables（任意 / Optional — 既定値から変える場合のみ）:**
+     - `SIGNPATH_PROJECT_SLUG`（既定: `agent-deck`）
+     - `SIGNPATH_SIGNING_POLICY_SLUG`（既定: `release-signing`）
+     - `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`（既定: 空＝ポリシー既定を使用）
+4. 次回の安定版タグ（`vX.Y.Z`）push 時から、署名リクエスト送信 → 承認待ち（最大 10 分）→ `Get-AuthenticodeSignature` 検証 → 署名済み `agent-deck.exe` の ZIP 梱包が自動で実行されます。
+
 ---
 
 ## 5. 設定ファイル / Configuration File
