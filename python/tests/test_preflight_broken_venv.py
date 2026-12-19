@@ -1,4 +1,4 @@
-"""preflight.sh / preflight.bat: a venv whose interpreter exists but no
+"""preflight.sh (-> preflight.py) / preflight.bat: a venv whose interpreter exists but no
 longer runs (e.g. built from a Homebrew Python that `brew upgrade` later
 removed -- confirmed for real) must be moved aside so first-time setup
 rebuilds it, instead of every venv-backed feature silently failing.
@@ -29,6 +29,7 @@ def _tree(tmp_path: Path) -> Path:
     (tmp_path / "python" / "scripts" / "setup").mkdir(parents=True)
     (tmp_path / "python" / "scripts" / "setup" / "setup.py").write_text(STUB_SETUP)
     shutil.copy(ROOT / "preflight.sh", tmp_path / "preflight.sh")
+    shutil.copy(ROOT / "preflight.py", tmp_path / "preflight.py")
     return tmp_path
 
 

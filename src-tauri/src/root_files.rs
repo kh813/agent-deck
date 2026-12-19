@@ -34,6 +34,8 @@ const SHIPPED: &[Shipped] = &[
     Shipped { rel: "messages/setup_failed.txt", bytes: include_bytes!("../../messages/setup_failed.txt"), windows_only: None },
     Shipped { rel: "preflight.sh", bytes: include_bytes!("../../preflight.sh"), windows_only: Some(false) },
     Shipped { rel: "preflight.bat", bytes: include_bytes!("../../preflight.bat"), windows_only: Some(true) },
+    // The shared pre-launch checks + CLI entry point that both scripts above hand over to.
+    Shipped { rel: "preflight.py", bytes: include_bytes!("../../preflight.py"), windows_only: None },
 ];
 
 /// Only touch something that looks like an agent-deck install. Judged by
@@ -135,6 +137,7 @@ mod tests {
         let root = install("update");
         let written = sync_root_files_for(&root, false);
         assert!(written.contains(&"preflight.sh".to_string()));
+        assert!(written.contains(&"preflight.py".to_string()));
         assert!(written.contains(&"agent_config.json".to_string()));
         assert!(written.contains(&"AGENTS.md".to_string()));
         assert!(written.contains(&"messages/no_python.txt".to_string()));
@@ -158,6 +161,7 @@ mod tests {
         let root = install("win");
         let written = sync_root_files_for(&root, true);
         assert!(written.contains(&"preflight.bat".to_string()));
+        assert!(written.contains(&"preflight.py".to_string()), "both OSes run preflight.py");
         assert!(!written.contains(&"preflight.sh".to_string()));
         assert_eq!(fs::read(root.join("preflight.sh")).unwrap(), b"old");
         let _ = fs::remove_dir_all(&root);
@@ -184,6 +188,13 @@ mod tests {
         let mode = fs::metadata(root.join("preflight.sh")).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o755);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn embedded_preflight_py_is_lf() {
+        // pinned in .gitattributes: the same bytes from a Windows checkout
+        let py = SHIPPED.iter().find(|f| f.rel == "preflight.py").unwrap().bytes;
+        assert!(!py.windows(2).any(|w| w == b"\r\n"));
     }
 
     #[test]

@@ -39,18 +39,17 @@ class TestPreflightBuildStep:
     def _src(self, name: str) -> str:
         return (ROOT / name).read_text(encoding="utf-8")
 
-    def test_preflight_sh_rebuilds_skills(self):
-        assert "skills' 'rebuild" in self._src("preflight.sh") or \
-               "skills\", \"rebuild" in self._src("preflight.sh") or \
-               "skills rebuild" in self._src("preflight.sh"), (
-            "preflight.sh does not call setup.py skills rebuild. Without this, "
+    def test_preflight_py_rebuilds_skills(self):
+        # preflight.sh / preflight.bat both hand over to preflight.py.
+        src = self._src("preflight.py")
+        assert '"skills", "rebuild"' in src, (
+            "preflight.py does not call setup.py skills rebuild. Without this, "
             "python/skills/ can be stale on first launch."
         )
 
-    def test_preflight_bat_rebuilds_skills(self):
-        assert "skills rebuild" in self._src("preflight.bat"), (
-            "preflight.bat does not call setup.py skills rebuild."
-        )
+    def test_both_bootstraps_run_preflight_py(self):
+        assert 'exec python3 preflight.py "$@"' in self._src("preflight.sh")
+        assert 'preflight.py" %*' in self._src("preflight.bat")
 
 
 # ── 2. setup.py skills rebuild calls both build and install ───────────────

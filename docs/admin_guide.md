@@ -72,7 +72,8 @@ agent-deck/
 │   └── user_guide.md             # 利用者向けドキュメント。同じく git 管理下（公開）
 │
 ├── agent-deck.app / agent-deck.exe   # ダブルクリックで起動。プロジェクトルート直下（自己更新で置き換わる）
-├── preflight.sh / preflight.bat      # 起動前フック（pre_launch_command 経由で毎回実行）
+├── preflight.sh / preflight.bat      # 起動前フック（pre_launch_command 経由で毎回実行）。Python を用意して preflight.py に渡すだけ
+├── preflight.py                      # 起動前処理の本体（Mac/Windows 共通）＋ CLI モードの入口（--cli）
 ├── agent_config.json                 # Tauri 設定（pre_launch_macos/windows 等）
 ├── messages/                         # preflight.bat が `type` で読む日英メッセージ（§10 参照）
 │
@@ -201,12 +202,16 @@ python3 python/scripts/setup/setup.py [init|config|gws|trust|skills [list|rebuil
 # Windows では python3 を python に読み替え / On Windows, replace python3 with python
 ```
 
-### 起動時のフロー（preflight.sh/.bat 経由）/ Launch Flow (via preflight.sh/.bat)
+### 起動時のフロー（preflight.sh/.bat → preflight.py）/ Launch Flow (preflight.sh/.bat → preflight.py)
+
+起動前処理の中身は `preflight.py`（Mac/Windows 共通の Python）にまとめてあります。`preflight.sh` は `python3 preflight.py` を呼ぶだけ、`preflight.bat` は「Python がまだ無い PC では setup.bat で Python を用意する」「壊れた venv を退避する」ところまでを受け持ち、あとは同じ `preflight.py` に渡します（Python が無い段階では Python で OS 差を吸収できないため、Windows のこの部分だけはバッチに残しています）。
+
+The pre-launch work lives in `preflight.py` (one Python file for Mac and Windows). `preflight.sh` just runs `python3 preflight.py`; `preflight.bat` only gets a Python in place (setup.bat downloads one on a PC that has none, and a broken venv is moved aside first) and then hands over to the same `preflight.py` — that Windows-only part stays in batch because there's no Python yet to handle OS differences with.
 
 ```
 agent-deck.app / agent-deck.exe をダブルクリック / Double-click
         ↓  Tauri の pre_launch_command として実行 / Run as Tauri's pre_launch_command
-preflight.sh / preflight.bat
+preflight.sh / preflight.bat  →  preflight.py
         ↓
 1. python3 setup.py config          — メール・OAuth 設定確認（非対話。未設定なら次回に持ち越し）
                                        Config check (non-interactive; unset fields are just deferred)
@@ -226,6 +231,18 @@ preflight.sh / preflight.bat
 **`init`** は以下を順に実行します（`setup_config()` → `setup_gws()` → `setup_venv()` → `build_skills()` → `install_skills()` → `install_gemini_policies()` → `install_claude_settings()` → `trust_project_folder()` → `setup_files_folder()`）。`skills rebuild`（毎回の起動時）も `install_skills()` の後に `install_claude_settings()` を実行します。venv の有無で初回セットアップ済みかを判定するため、`venv/` は配布 ZIP に含まれません。
 
 **`init`** runs, in order: `setup_config()` → `setup_gws()` → `setup_venv()` → `build_skills()` → `install_skills()` → `install_gemini_policies()` → `install_claude_settings()` → `trust_project_folder()` → `setup_files_folder()`. `skills rebuild` (every launch) also runs `install_claude_settings()` after `install_skills()`. The presence of `venv/` is how the launcher decides whether first-run setup is already done, so it's excluded from the distribution ZIP.
+
+### CLI モード / CLI Mode
+
+GUI を使わずにターミナルで動かす場合は `preflight.py --cli`（または `preflight.py cli`）を実行します。起動前処理（上のフロー）を行ってから、全画面のメニュー（TUI）が開きます。`./preflight.sh --cli`・`preflight.bat --cli`・`agent-deck --cli`（アプリ本体。Mac は `agent-deck.app/Contents/MacOS/agent-deck --cli`、Windows は新しいコンソールウィンドウで開く）はすべて同じものの別名です。中身は `python/scripts/cli/`（標準ライブラリのみ・pip 不要）。
+
+Run `preflight.py --cli` (or `preflight.py cli`) to use agent-deck in a terminal without the GUI: it does the pre-launch checks above, then opens a full-screen menu (TUI). `./preflight.sh --cli`, `preflight.bat --cli` and `agent-deck --cli` (the app itself: on Mac `agent-deck.app/Contents/MacOS/agent-deck --cli`; on Windows it opens a new console window) are aliases. The code is `python/scripts/cli/` (standard library only, no pip packages).
+
+- できること / Included: セッション開始（エンジン・作業フォルダの選択、GUI と同じガードレール引数と環境変数）、スキルカタログ（カタログ・マイスキル・インストール済みの 3 タブ、追加・共有・取り下げ・有効/無効・削除・アンインストール、`$EDITOR` での作成・編集、ZIP の書き出し・読み込み、AI と相談して作成/改善）、エンジンのインストール、agent-deck の更新確認・適用 / sessions (engine and folder choice, the same guardrail args and environment as the GUI), the skill catalog (all three tabs and their actions, create/edit in `$EDITOR`, ZIP export/import, create/improve with AI), engine install, agent-deck update check/apply.
+- GUI 版のみ / GUI only: 複数タブ（同時に複数セッション）、Web UI、画像の貼り付け、テーマ・フォント、終了時の確認 / several sessions in tabs, the Web UI, image paste, themes/fonts, the quit confirmation.
+- スクリプト用 / For scripts: `preflight.py --cli start [--engine claude] [--cwd DIR] [-- エンジンの引数]`、`preflight.py --cli skills`、`preflight.py --cli engines`、`preflight.py --cli catalog <op> [args]`（`skills_catalog.py api` の JSON をそのまま出力）、`--skip-preflight` で起動前処理を省略、`--lang ja|en`。
+- 選んだエンジン・作業フォルダ・言語は `tmp/cli-state.json` に保存されます / The chosen engine, folders and language are kept in `tmp/cli-state.json`.
+- エンジンの検出には `python/scripts/cli/install_commands.json`（`src-tauri/resources/install_commands.json` の写し。`test_cli_mode.py` が一致を確認）を使います / Engine detection reads `python/scripts/cli/install_commands.json`, a copy of `src-tauri/resources/install_commands.json` kept identical by `test_cli_mode.py`.
 
 #### 壊れた venv の自動再作成 / Auto-rebuilding a broken venv
 
@@ -745,6 +762,7 @@ cd src-tauri && cargo test --lib
 | ファイル / File | 対象 / Target |
 |---|---|
 | `test_self_update.py` | `self_update.py`（atomic swap、マーカー検証、Windows ロック済み exe のリネーム退避、組織リブランド対応、等） |
+| `test_cli_mode.py` | CLI モード（`preflight.py --cli`）: 引数の扱い、GUI と同じ起動引数・環境変数、`install_commands.json` の写しの一致、カタログのロジック（`skillCatalog.ts` と同じ規則）、キー操作を流し込んだカタログ画面の動作 |
 | `test_windows_utf8.py` | Windows での UTF-8 stdout/stderr 再設定（CP932/CP1252 文字化け・クラッシュ対策）、全 `.bat` ファイルの ASCII+CRLF チェック、`preflight.bat` に `chcp`/複数行括弧ブロックが無いことのリグレッションガード、`release.yml` の zip 化ステップが `messages/` を含むことの検証 |
 | `test_file_encoding_policy.py` | `python/scripts/**/*.py` を AST スキャンし、非ASCII文字列を `print()` しているファイルに Windows 用ガードが入っていることを検証 |
 | `test_skill_build.py` | スキルのビルド・インストールフロー |

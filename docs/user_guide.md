@@ -191,6 +191,18 @@ Hardware acceleration (WebGL) is enabled by default for smoother scrolling and h
 スキルの実行中やエージェントの応答中（画面が動いている間）、またはアップデート・インストール中に `Cmd+Q`（Windows は `Ctrl+Q`）を押したりウィンドウを閉じたりすると、「本当に終了しますか？」と確認されます。入力待ちで止まっているときは確認なしで終了します。
 While a skill is running or the agent is responding (the screen is updating), or during an update/install, pressing `Cmd+Q` (`Ctrl+Q` on Windows) or closing the window asks "Quit anyway?" first. When the agent is idle at its prompt, it quits right away.
 
+### 🖥️ ターミナルで使う（CLI モード）/ Using It in a Terminal (CLI Mode)
+ウィンドウを開かずに、ターミナルだけで使うこともできます。agent-deck のフォルダで次のどれかを実行してください。
+You can also use agent-deck in a terminal without its window. In the agent-deck folder, run one of:
+
+```
+python3 preflight.py --cli        # Mac（./preflight.sh --cli でも同じ / same as ./preflight.sh --cli）
+preflight.bat --cli               # Windows（python preflight.py --cli でも同じ / same as python preflight.py --cli）
+```
+
+起動前処理のあとにメニューが開き、矢印キーと Enter で操作します。セッションの開始（エンジン・作業フォルダの選択）、スキルカタログ（カタログ・マイスキル・インストール済み）、agent-deck の更新ができます。スキルの作成・編集は、いつも使っているテキストエディタ（Mac は nano など、Windows はメモ帳）で SKILL.md を開いて行います。複数タブ・Web UI・画像の貼り付けは GUI 版だけの機能です。
+After the pre-launch checks a menu opens; use the arrow keys and Enter. You can start a session (choosing the engine and working folder), use the skill catalog (Catalog / My Skills / Installed) and update agent-deck. Skills are created and edited by opening SKILL.md in your text editor (nano etc. on Mac, Notepad on Windows). Tabs, the Web UI and image paste are GUI-only.
+
 ---
 
 ## 3. スキルの使い方 / How to Use Skills

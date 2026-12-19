@@ -22,6 +22,7 @@ contexts (e.g. running this file directly without that env var set).
 Run:
   pytest python/tests/test_setup_prompt.py -v
 """
+import os
 import sys
 from pathlib import Path
 
@@ -81,16 +82,37 @@ class TestPromptNonInteractive:
 
 
 class TestPreflightSetsNonInteractiveEnvVar:
-    def test_preflight_sh_exports_it(self):
-        src = (ROOT / "preflight.sh").read_text(encoding="utf-8")
-        assert "AGENT_DECK_NONINTERACTIVE=1" in src, (
-            "preflight.sh no longer sets AGENT_DECK_NONINTERACTIVE -- "
+    def test_preflight_py_sets_it(self):
+        """preflight.sh/.bat hand over to preflight.py (shared by both OSes),
+        which sets it for every setup.py it runs -- except in the CLI mode
+        with a person at the terminal."""
+        src = (ROOT / "preflight.py").read_text(encoding="utf-8")
+        assert 'os.environ["AGENT_DECK_NONINTERACTIVE"] = "1"' in src, (
+            "preflight.py no longer sets AGENT_DECK_NONINTERACTIVE -- "
             "setup.py's _prompt() would fall back to isatty(), which was "
             "confirmed insufficient on Windows."
         )
-        # Must be exported (not just a local shell var) so the child
-        # python3 process actually inherits it.
-        assert "export AGENT_DECK_NONINTERACTIVE" in src
+
+    def test_preflight_py_checks_are_noninteractive_for_the_app(self, monkeypatch, tmp_path):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("preflight_mod", ROOT / "preflight.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        seen = {}
+        monkeypatch.setattr(mod, "repair_broken_venv", lambda root: False)
+        (tmp_path / "venv").mkdir()
+
+        def fake_call(cmd, **kw):
+            seen.setdefault("env", os.environ.get("AGENT_DECK_NONINTERACTIVE"))
+            return 0
+        monkeypatch.setattr(mod.subprocess, "call", fake_call)
+        monkeypatch.delenv("AGENT_DECK_NONINTERACTIVE", raising=False)
+        cwd = os.getcwd()
+        try:
+            assert mod.run_checks(tmp_path, interactive=False) == 0
+        finally:
+            os.chdir(cwd)
+        assert seen["env"] == "1"
 
     def test_preflight_bat_sets_it(self):
         src = (ROOT / "preflight.bat").read_bytes().decode("ascii")

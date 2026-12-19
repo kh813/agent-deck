@@ -231,7 +231,9 @@ class TestWindowsCleansUpMacLauncher:
     runs on every Windows launch, so it's the natural place to clean this
     up (confirmed for real this scenario is possible)."""
 
-    def test_preflight_bat_deletes_the_launcher(self):
-        src = (ROOT / "preflight.bat").read_bytes().decode("ascii")
-        assert "Initial_setup_for_Mac.command" in src
-        assert "del " in src
+    def test_preflight_py_deletes_the_launcher_on_windows(self):
+        # preflight.bat hands over to preflight.py, which runs on every launch.
+        src = (ROOT / "preflight.py").read_text(encoding="utf-8")
+        assert '(root / "Initial_setup_for_Mac.command").unlink()' in src
+        i = src.index("Initial_setup_for_Mac.command")
+        assert "if IS_WINDOWS:" in src[i - 200:i]

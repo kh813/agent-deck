@@ -23,3 +23,7 @@ messages/*.txt  text  eol=crlf
 # Shipped as-is at the release root and embedded by root_files.rs: the
 # same bytes on every platform (a CRLF checkout broke the CLAUDE.md check).
 release/*.release.md text eol=lf
+
+# preflight.py: shipped at the release root and embedded by root_files.rs
+# (byte-compared there), so the same LF bytes on every platform.
+preflight.py text eol=lf

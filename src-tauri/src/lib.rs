@@ -10,6 +10,7 @@ mod quit_guard;
 mod locale;
 mod image_attach;
 mod catalog;
+pub mod cli_alias;
 pub mod web_server;
 
 use pty::PtyState;
