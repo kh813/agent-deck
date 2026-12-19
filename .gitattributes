@@ -16,13 +16,18 @@
 # (Caught by the windows-latest test job, 2026-11-25: checked out CRLF.)
 *.command  text  eol=lf
 
-# messages/*.txt are read via `type` from preflight.bat (2026-07-21) —
+# messages/*.txt are printed by preflight.ps1 (formerly `type` in preflight.bat, 2026-07-21) —
 # CRLF keeps them consistent with the .bat convention above, though `type`
 # itself isn't sensitive to this the way cmd.exe's own parser is.
 messages/*.txt  text  eol=crlf
 # Shipped as-is at the release root and embedded by root_files.rs: the
 # same bytes on every platform (a CRLF checkout broke the CLAUDE.md check).
 release/*.release.md text eol=lf
+
+# preflight.ps1: shipped at the release root and embedded by root_files.rs
+# (byte-compared there). CRLF like the .bat files; it must also stay ASCII
+# (Windows PowerShell 5.1 reads a BOM-less .ps1 as the ANSI code page).
+preflight.ps1 text eol=crlf
 
 # preflight.py: shipped at the release root and embedded by root_files.rs
 # (byte-compared there), so the same LF bytes on every platform.

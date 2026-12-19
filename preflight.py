@@ -6,16 +6,18 @@ into the CLI mode.
     python3 preflight.py --cli [ARGS...]  checks, then the CLI mode (also: `preflight.py cli`)
     python3 preflight.py --cli --skip-preflight [ARGS...]   the CLI mode without the checks
 
-`agent-deck --cli` (the app itself) and `preflight.sh --cli` /
-`preflight.bat --cli` are aliases for `preflight.py --cli`. For the CLI's own
+`agent-deck --cli` (the app itself), `preflight.sh --cli` and
+`preflight.bat --cli` / `preflight.ps1 --cli` (Windows) are aliases for `preflight.py --cli`. For the CLI's own
 commands and options: `preflight.py --cli --help`.
 
 The checks: creates the venv and builds skills on first run, repairs a
 broken venv, refreshes config and keeps skills up to date on every run.
 
-preflight.sh / preflight.bat are thin bootstraps that only find a Python
-(Windows: setup.bat downloads one if the PC has none) and hand over to this
-file -- everything from here on is the same code on both OSes.
+preflight.sh / preflight.ps1 are thin bootstraps that only find a Python
+(Windows: setup.bat downloads one if the PC has none; preflight.ps1 also
+switches the console to UTF-8, and preflight.bat just runs preflight.ps1)
+and hand over to this file -- everything from here on is the same code on
+both OSes.
 
 Run by the app non-interactively (its output is captured, no terminal), so
 the checks must never wait for input: AGENT_DECK_NONINTERACTIVE=1 makes
@@ -73,7 +75,7 @@ def first_time_setup(root: Path = ROOT) -> int:
     say("First-time setup (this can take a few minutes)...")
     if IS_WINDOWS:
         # setup.bat also installs Python itself when the PC has none
-        # (preflight.bat normally ran it already, before Python existed).
+        # (preflight.ps1 normally ran it already, before Python existed).
         return subprocess.call(["cmd", "/c", str(root / "python" / "scripts" / "setup" / "setup.bat")], cwd=str(root))
     return subprocess.call([sys.executable, str(root / "python" / "scripts" / "setup" / "setup.py"), "init"], cwd=str(root))
 

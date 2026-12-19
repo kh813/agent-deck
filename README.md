@@ -210,7 +210,7 @@ OS ごとに異なるコマンドを実行したい場合は、`pre_launch_macos
     { "id": "agy", "name": "Antigravity", "command": "agy", "args": [] }
   ],
   "pre_launch_macos":   { "command": "bash", "args": ["preflight.sh"] },
-  "pre_launch_windows": { "command": "cmd",  "args": ["/c", "preflight.bat"] },
+  "pre_launch_windows": { "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "preflight.ps1"] },
   "pre_launch_required": true
 }
 ```

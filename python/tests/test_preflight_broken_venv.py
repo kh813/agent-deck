@@ -1,11 +1,11 @@
-"""preflight.sh (-> preflight.py) / preflight.bat: a venv whose interpreter exists but no
+"""preflight.sh (-> preflight.py) / preflight.ps1: a venv whose interpreter exists but no
 longer runs (e.g. built from a Homebrew Python that `brew upgrade` later
 removed -- confirmed for real) must be moved aside so first-time setup
 rebuilds it, instead of every venv-backed feature silently failing.
 
 preflight.sh is run for real in a temp tree whose setup.py is a stub that
-just records how it was called; preflight.bat is checked statically (no
-Windows runner here)."""
+just records how it was called; preflight.ps1 is checked statically here and
+run for real on Windows by test_preflight_ps1.py."""
 import os
 import shutil
 import subprocess
@@ -95,12 +95,12 @@ def test_venv_without_interpreter_is_left_alone(tmp_path):
     assert "init" not in calls
 
 
-def test_preflight_bat_moves_broken_venv_but_keeps_empty_marker():
-    src = (ROOT / "preflight.bat").read_bytes().decode("ascii")
-    health = src.index('\r\n:venv_health_done\r\n')  # the label, not the gotos
-    block = src[src.index('if not exist "venv\\Scripts\\python.exe" goto :venv_health_done'):health]
-    assert '"venv\\Scripts\\python.exe" -c "import sys"' in block
-    assert 'move "venv" "venv.broken"' in block
-    # The health check must run before the "does venv\\ exist" branch that
-    # decides whether to run setup.bat.
-    assert health < src.index('if exist "venv\\" goto :venv_exists')
+def test_preflight_ps1_moves_broken_venv_but_keeps_empty_marker():
+    # Statically here; test_preflight_ps1.py runs it for real on Windows.
+    src = (ROOT / "preflight.ps1").read_bytes().decode("ascii")
+    check = src.index("if ((Test-Path -LiteralPath $venvPy) -and -not (Test-Python $venvPy))")
+    move = src.index("Move-Item -LiteralPath $venvDir -Destination $broken")
+    setup = src.index("if (-not (Test-Path -LiteralPath $venvDir -PathType Container))")
+    # Only a venv whose python.exe exists is checked (an empty venv\\ is
+    # setup.bat's marker), and before the branch that runs setup.bat.
+    assert check < move < setup

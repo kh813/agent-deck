@@ -34,6 +34,8 @@ const SHIPPED: &[Shipped] = &[
     Shipped { rel: "messages/setup_failed.txt", bytes: include_bytes!("../../messages/setup_failed.txt"), windows_only: None },
     Shipped { rel: "preflight.sh", bytes: include_bytes!("../../preflight.sh"), windows_only: Some(false) },
     Shipped { rel: "preflight.bat", bytes: include_bytes!("../../preflight.bat"), windows_only: Some(true) },
+    // What the Windows app (and preflight.bat) actually runs: a UTF-8 console, then preflight.py.
+    Shipped { rel: "preflight.ps1", bytes: include_bytes!("../../preflight.ps1"), windows_only: Some(true) },
     // The shared pre-launch checks + CLI entry point that both scripts above hand over to.
     Shipped { rel: "preflight.py", bytes: include_bytes!("../../preflight.py"), windows_only: None },
 ];
@@ -142,6 +144,7 @@ mod tests {
         assert!(written.contains(&"AGENTS.md".to_string()));
         assert!(written.contains(&"messages/no_python.txt".to_string()));
         assert!(!written.contains(&"preflight.bat".to_string()), "no .bat on macOS");
+        assert!(!written.contains(&"preflight.ps1".to_string()), "no .ps1 on macOS");
         assert_eq!(fs::read(root.join("preflight.sh")).unwrap(), include_bytes!("../../preflight.sh"));
         assert_eq!(fs::read(root.join("CLAUDE.md")).unwrap(), b"@AGENTS.md\n");
         assert_eq!(fs::read_to_string(root.join("agent_config.json.prev")).unwrap(), "{\"old\": true}");
@@ -161,6 +164,7 @@ mod tests {
         let root = install("win");
         let written = sync_root_files_for(&root, true);
         assert!(written.contains(&"preflight.bat".to_string()));
+        assert!(written.contains(&"preflight.ps1".to_string()));
         assert!(written.contains(&"preflight.py".to_string()), "both OSes run preflight.py");
         assert!(!written.contains(&"preflight.sh".to_string()));
         assert_eq!(fs::read(root.join("preflight.sh")).unwrap(), b"old");
@@ -195,6 +199,16 @@ mod tests {
         // pinned in .gitattributes: the same bytes from a Windows checkout
         let py = SHIPPED.iter().find(|f| f.rel == "preflight.py").unwrap().bytes;
         assert!(!py.windows(2).any(|w| w == b"\r\n"));
+    }
+
+    #[test]
+    fn embedded_ps1_is_ascii_crlf() {
+        // pinned in .gitattributes; ASCII because Windows PowerShell 5.1
+        // reads a .ps1 without a BOM as the ANSI code page
+        let ps1 = SHIPPED.iter().find(|f| f.rel == "preflight.ps1").unwrap().bytes;
+        assert!(ps1.is_ascii());
+        assert!(ps1.windows(2).any(|w| w == b"\r\n"));
+        assert!(!ps1.iter().enumerate().any(|(i, &b)| b == b'\n' && (i == 0 || ps1[i - 1] != b'\r')));
     }
 
     #[test]

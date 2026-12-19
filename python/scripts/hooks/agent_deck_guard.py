@@ -129,7 +129,7 @@ _SHELL_SENSITIVE_RE = re.compile(
 _SHELL_PROTECTED_INSTALL_RE = re.compile(
     r"(?:^|[\s\"'=/\\])(?:python[/\\](?!skills-personal(?:[/\\]|$))|"
     r"\.claude[/\\]|\.gemini[/\\]|config[/\\]|"
-    r"agent_config\.json|AGENTS\.md|CLAUDE\.md|preflight\.(?:sh|bat|py)|config\.toml)(?:[\s\"'/\\;|$]|$)",
+    r"agent_config\.json|AGENTS\.md|CLAUDE\.md|preflight\.(?:sh|bat|ps1|py)|config\.toml)(?:[\s\"'/\\;|$]|$)",
     re.I,
 )
 _SHELL_SYSTEM_DIR_RE = re.compile(

@@ -22,8 +22,8 @@
     "args": ["preflight.sh"]
   },
   "pre_launch_windows": {
-    "command": "cmd",
-    "args": ["/c", "preflight.bat"]
+    "command": "powershell",
+    "args": ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "preflight.ps1"]
   },
   "pre_launch_required": true
 }

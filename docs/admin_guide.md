@@ -30,8 +30,8 @@ This directory serves a **dual role** in a single working tree: it's the Git-tra
 3. agent-deck.app / agent-deck.exe をダブルクリック
    Double-click agent-deck.app / agent-deck.exe
         ↓
-preflight.sh/.bat が実行される
-preflight.sh/.bat runs
+preflight.sh / preflight.ps1 が実行される
+preflight.sh / preflight.ps1 runs
         ↓
 venv 構築 → skill-catalog sync（config.toml の catalog_folder_id から
 組織固有スキルを Drive の _default/ フォルダから自動導入）→ スキルビルド
@@ -72,10 +72,11 @@ agent-deck/
 │   └── user_guide.md             # 利用者向けドキュメント。同じく git 管理下（公開）
 │
 ├── agent-deck.app / agent-deck.exe   # ダブルクリックで起動。プロジェクトルート直下（自己更新で置き換わる）
-├── preflight.sh / preflight.bat      # 起動前フック（pre_launch_command 経由で毎回実行）。Python を用意して preflight.py に渡すだけ
+├── preflight.sh / preflight.ps1      # 起動前フック（pre_launch_command 経由で毎回実行）。Python を用意して preflight.py に渡すだけ
+├── preflight.bat                     # Windows: PowerShell で preflight.ps1 を実行するだけ（cmd・PowerShell どちらのプロンプトからも使える入口）
 ├── preflight.py                      # 起動前処理の本体（Mac/Windows 共通）＋ CLI モードの入口（--cli）
 ├── agent_config.json                 # Tauri 設定（pre_launch_macos/windows 等）
-├── messages/                         # preflight.bat が `type` で読む日英メッセージ（§10 参照）
+├── messages/                         # preflight.ps1 が表示する日英メッセージ（§10 参照）
 │
 ├── python/
 │   ├── scripts/setup/
@@ -202,16 +203,24 @@ python3 python/scripts/setup/setup.py [init|config|gws|trust|skills [list|rebuil
 # Windows では python3 を python に読み替え / On Windows, replace python3 with python
 ```
 
-### 起動時のフロー（preflight.sh/.bat → preflight.py）/ Launch Flow (preflight.sh/.bat → preflight.py)
+### 起動時のフロー（preflight.sh/.ps1 → preflight.py）/ Launch Flow (preflight.sh/.ps1 → preflight.py)
 
-起動前処理の中身は `preflight.py`（Mac/Windows 共通の Python）にまとめてあります。`preflight.sh` は `python3 preflight.py` を呼ぶだけ、`preflight.bat` は「Python がまだ無い PC では setup.bat で Python を用意する」「壊れた venv を退避する」ところまでを受け持ち、あとは同じ `preflight.py` に渡します（Python が無い段階では Python で OS 差を吸収できないため、Windows のこの部分だけはバッチに残しています）。
+起動前処理の中身は `preflight.py`（Mac/Windows 共通の Python）にまとめてあります。`preflight.sh` は `python3 preflight.py` を呼ぶだけ、Windows の `preflight.ps1`（PowerShell）は「コンソールを UTF-8 に切り替える」「Python がまだ無い PC では setup.bat で Python を用意する」「壊れた venv を退避する」ところまでを受け持ち、あとは同じ `preflight.py` に渡します（Python が無い段階では Python で OS 差を吸収できないため、Windows のこの部分だけは PowerShell に残しています）。
 
-The pre-launch work lives in `preflight.py` (one Python file for Mac and Windows). `preflight.sh` just runs `python3 preflight.py`; `preflight.bat` only gets a Python in place (setup.bat downloads one on a PC that has none, and a broken venv is moved aside first) and then hands over to the same `preflight.py` — that Windows-only part stays in batch because there's no Python yet to handle OS differences with.
+Windows で cmd.exe（バッチ）ではなく PowerShell を使うのは、日本語版 Windows の cmd.exe のコンソールが CP932（Shift_JIS）のままで、表示できる文字が限られるためです（2026-12〜。以前は `preflight.bat` が処理していました）。アプリは `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File preflight.ps1` で実行します（`agent_config.json` の `pre_launch_windows`）。`preflight.bat` は同じコマンドを実行するだけの入口として残しています（cmd からも PowerShell のプロンプトからも `.\preflight.bat --cli` で使えます。`config/agent_config.json` に古い `cmd /c preflight.bat` が残っていても動きます）。
+
+**PowerShell の実行ポリシー:** Windows は既定で .ps1 の実行を禁止しているため、常に `-ExecutionPolicy Bypass` 付きで起動します。これはその PowerShell プロセスだけに効く指定で、PC の設定は変えません（初回セットアップの `build-skills.ps1` も以前から同じ方法です）。ダウンロードした ZIP 由来のファイル（Mark of the Web）も Bypass なら実行できます。PowerShell のプロンプトで `.\preflight.ps1` と直接実行すると既定のポリシーで止められるので、`preflight.bat` を使ってください。**グループポリシー**（MachinePolicy / UserPolicy）で実行ポリシーが強制されている PC では `-ExecutionPolicy Bypass` も上書きされて動きません — その場合は IT 部門にこのフォルダのスクリプトの実行許可（または署名）を依頼してください（`Get-ExecutionPolicy -List` で確認できます）。
+
+The pre-launch work lives in `preflight.py` (one Python file for Mac and Windows). `preflight.sh` just runs `python3 preflight.py`; on Windows `preflight.ps1` (PowerShell) switches the console to UTF-8, gets a Python in place (setup.bat downloads one on a PC that has none, and a broken venv is moved aside first) and then hands over to the same `preflight.py` — that Windows-only part stays outside Python because there's no Python yet to handle OS differences with.
+
+Windows uses PowerShell rather than cmd.exe because cmd.exe's console stays at CP932 (Shift_JIS) on Japanese Windows, which limits the characters that can be shown (since 2026-12; `preflight.bat` did this work before). The app runs `powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File preflight.ps1` (`pre_launch_windows` in `agent_config.json`). `preflight.bat` stays as an entry point that runs that same command: `.\preflight.bat --cli` works from both a cmd and a PowerShell prompt, and an old `cmd /c preflight.bat` left in `config/agent_config.json` keeps working.
+
+**PowerShell execution policy:** Windows blocks .ps1 files by default, so it's always started with `-ExecutionPolicy Bypass`, which applies to that one PowerShell process and changes no machine setting (first-run setup's `build-skills.ps1` has always been run the same way); it also runs files that came from a downloaded ZIP (Mark of the Web). Running `.\preflight.ps1` directly at a PowerShell prompt is blocked by the default policy: use `preflight.bat`. On a PC where **Group Policy** (MachinePolicy / UserPolicy) enforces an execution policy, that overrides `-ExecutionPolicy Bypass` and nothing runs: ask IT to allow (or sign) this folder's scripts (`Get-ExecutionPolicy -List` shows it).
 
 ```
 agent-deck.app / agent-deck.exe をダブルクリック / Double-click
         ↓  Tauri の pre_launch_command として実行 / Run as Tauri's pre_launch_command
-preflight.sh / preflight.bat  →  preflight.py
+preflight.sh / preflight.ps1  →  preflight.py
         ↓
 1. python3 setup.py config          — メール・OAuth 設定確認（非対話。未設定なら次回に持ち越し）
                                        Config check (non-interactive; unset fields are just deferred)
@@ -234,9 +243,9 @@ preflight.sh / preflight.bat  →  preflight.py
 
 ### CLI モード / CLI Mode
 
-GUI を使わずにターミナルで動かす場合は `preflight.py --cli`（または `preflight.py cli`）を実行します。起動前処理（上のフロー）を行ってから、全画面のメニュー（TUI）が開きます。`./preflight.sh --cli`・`preflight.bat --cli`・`agent-deck --cli`（アプリ本体。Mac は `agent-deck.app/Contents/MacOS/agent-deck --cli`、Windows は新しいコンソールウィンドウで開く）はすべて同じものの別名です。中身は `python/scripts/cli/`（標準ライブラリのみ・pip 不要）。
+GUI を使わずにターミナルで動かす場合は `preflight.py --cli`（または `preflight.py cli`）を実行します。起動前処理（上のフロー）を行ってから、全画面のメニュー（TUI）が開きます。`./preflight.sh --cli`・`preflight.bat --cli`（PowerShell で preflight.ps1 を実行）・`agent-deck --cli`（アプリ本体。Mac は `agent-deck.app/Contents/MacOS/agent-deck --cli`、Windows は新しいコンソールウィンドウで開く）はすべて同じものの別名です。中身は `python/scripts/cli/`（標準ライブラリのみ・pip 不要）。
 
-Run `preflight.py --cli` (or `preflight.py cli`) to use agent-deck in a terminal without the GUI: it does the pre-launch checks above, then opens a full-screen menu (TUI). `./preflight.sh --cli`, `preflight.bat --cli` and `agent-deck --cli` (the app itself: on Mac `agent-deck.app/Contents/MacOS/agent-deck --cli`; on Windows it opens a new console window) are aliases. The code is `python/scripts/cli/` (standard library only, no pip packages).
+Run `preflight.py --cli` (or `preflight.py cli`) to use agent-deck in a terminal without the GUI: it does the pre-launch checks above, then opens a full-screen menu (TUI). `./preflight.sh --cli`, `preflight.bat --cli` (runs preflight.ps1 in PowerShell) and `agent-deck --cli` (the app itself: on Mac `agent-deck.app/Contents/MacOS/agent-deck --cli`; on Windows it opens a new console window) are aliases. The code is `python/scripts/cli/` (standard library only, no pip packages).
 
 - できること / Included: セッション開始（エンジン・作業フォルダの選択、GUI と同じガードレール引数と環境変数）、スキルカタログ（カタログ・マイスキル・インストール済みの 3 タブ、追加・共有・取り下げ・有効/無効・削除・アンインストール、`$EDITOR` での作成・編集、ZIP の書き出し・読み込み、AI と相談して作成/改善）、エンジンのインストール、agent-deck の更新確認・適用 / sessions (engine and folder choice, the same guardrail args and environment as the GUI), the skill catalog (all three tabs and their actions, create/edit in `$EDITOR`, ZIP export/import, create/improve with AI), engine install, agent-deck update check/apply.
 - GUI 版のみ / GUI only: 複数タブ（同時に複数セッション）、Web UI、画像の貼り付け、テーマ・フォント、終了時の確認 / several sessions in tabs, the Web UI, image paste, themes/fonts, the quit confirmation.
@@ -246,9 +255,9 @@ Run `preflight.py --cli` (or `preflight.py cli`) to use agent-deck in a terminal
 
 #### 壊れた venv の自動再作成 / Auto-rebuilding a broken venv
 
-venv は作成時の Python（Mac では多くの場合 Homebrew の `python@3.x`）を参照しているため、その Python が `brew upgrade` などで消えると、`venv/bin/python3` が存在するのに起動できない状態になります。以前の preflight はこれに気づかず、venv を使う機能（カタログ同期、Drive・カレンダー系スクリプト）が「venv not found」で黙って失敗し続けていました（実機で確認）。v0.2.2-rc4 から、preflight.sh/.bat は起動のたびにこれを検出して `venv.broken/` に退避し（前回の退避分は削除）、初回と同じセットアップで作り直します（数分かかります）。Windows で setup.bat が作成失敗時に残す「中身が空の venv/（目印）」は、毎回の再試行を避けるため対象外です。
+venv は作成時の Python（Mac では多くの場合 Homebrew の `python@3.x`）を参照しているため、その Python が `brew upgrade` などで消えると、`venv/bin/python3` が存在するのに起動できない状態になります。以前の preflight はこれに気づかず、venv を使う機能（カタログ同期、Drive・カレンダー系スクリプト）が「venv not found」で黙って失敗し続けていました（実機で確認）。v0.2.2-rc4 から、preflight.sh/.bat（現在は preflight.ps1）は起動のたびにこれを検出して `venv.broken/` に退避し（前回の退避分は削除）、初回と同じセットアップで作り直します（数分かかります）。Windows で setup.bat が作成失敗時に残す「中身が空の venv/（目印）」は、毎回の再試行を避けるため対象外です。
 
-The venv points at the Python it was built from (on Mac usually Homebrew's `python@3.x`); once a `brew upgrade` removes that Python, `venv/bin/python3` exists but won't run. Older preflights didn't notice, so every venv-backed feature (catalog sync, Drive/Calendar scripts) silently failed with "venv not found" (confirmed for real). From v0.2.2-rc4, preflight.sh/.bat detect this on every launch, move it to `venv.broken/` (replacing any previous one) and rebuild it via the first-run setup (takes a few minutes). On Windows, setup.bat's empty `venv/` "creation failed" marker (no python.exe) is deliberately left alone to avoid retrying setup on every launch.
+The venv points at the Python it was built from (on Mac usually Homebrew's `python@3.x`); once a `brew upgrade` removes that Python, `venv/bin/python3` exists but won't run. Older preflights didn't notice, so every venv-backed feature (catalog sync, Drive/Calendar scripts) silently failed with "venv not found" (confirmed for real). From v0.2.2-rc4, preflight.sh/.bat (now preflight.ps1) detect this on every launch, move it to `venv.broken/` (replacing any previous one) and rebuild it via the first-run setup (takes a few minutes). On Windows, setup.bat's empty `venv/` "creation failed" marker (no python.exe) is deliberately left alone to avoid retrying setup on every launch.
 
 #### agy (Antigravity CLI) のインストール先 / Where agy actually installs
 
@@ -361,8 +370,8 @@ Node.js and Python are self-contained inside the project folder, so agent-deck i
 
 ## 4. 自己更新の流れ / Self-Update Flow
 
-> **直下ファイルの同期（v0.2.2-rc5〜）/ Top-level file sync (v0.2.2-rc5+):** 自己更新が入れ替えるのはアプリ本体・`python/`・`config.toml` だけで、インストール先直下の `preflight.sh`/`.bat`・`agent_config.json`・`AGENTS.md`・`CLAUDE.md`・`messages/` は最初にインストールした版のまま残っていました（実機で確認。Claude Code 用の `--settings` 引数やエンジン共通の `AGENTS.md` が既存インストールに届かなかった原因）。v0.2.2-rc5 以降のアプリ本体はこれらの正しい中身を内蔵し（`src-tauri/src/root_files.rs`）、起動直後・preflight 実行前に、内容が違えば書き戻します（開発ビルドでは何もしません）。直下の `agent_config.json` を置き換えるときは元を `agent_config.json.prev` に残します。**組織独自の設定は `config/agent_config.json` に置いてください**（直下より優先して読み込まれ、書き戻しの影響を受けません）。
-> Self-update only replaces the app, `python/` and `config.toml`; the install root's `preflight.sh`/`.bat`, `agent_config.json`, `AGENTS.md`, `CLAUDE.md` and `messages/` used to stay at the first-installed version (confirmed for real — why Claude Code's `--settings` args and the engine-neutral `AGENTS.md` never reached existing installs). From v0.2.2-rc5 the app embeds the canonical copies (`src-tauri/src/root_files.rs`) and writes back any that differ right at startup, before preflight runs (no-op in dev builds). A replaced root `agent_config.json` is kept as `agent_config.json.prev`. **Put org-specific settings in `config/agent_config.json`** — it's read before the root one and is never rewritten.
+> **直下ファイルの同期（v0.2.2-rc5〜）/ Top-level file sync (v0.2.2-rc5+):** 自己更新が入れ替えるのはアプリ本体・`python/`・`config.toml` だけで、インストール先直下の `preflight.sh`/`.bat`/`.ps1`・`agent_config.json`・`AGENTS.md`・`CLAUDE.md`・`messages/` は最初にインストールした版のまま残っていました（実機で確認。Claude Code 用の `--settings` 引数やエンジン共通の `AGENTS.md` が既存インストールに届かなかった原因）。v0.2.2-rc5 以降のアプリ本体はこれらの正しい中身を内蔵し（`src-tauri/src/root_files.rs`）、起動直後・preflight 実行前に、内容が違えば書き戻します（開発ビルドでは何もしません）。直下の `agent_config.json` を置き換えるときは元を `agent_config.json.prev` に残します。**組織独自の設定は `config/agent_config.json` に置いてください**（直下より優先して読み込まれ、書き戻しの影響を受けません）。
+> Self-update only replaces the app, `python/` and `config.toml`; the install root's `preflight.sh`/`.bat`/`.ps1`, `agent_config.json`, `AGENTS.md`, `CLAUDE.md` and `messages/` used to stay at the first-installed version (confirmed for real — why Claude Code's `--settings` args and the engine-neutral `AGENTS.md` never reached existing installs). From v0.2.2-rc5 the app embeds the canonical copies (`src-tauri/src/root_files.rs`) and writes back any that differ right at startup, before preflight runs (no-op in dev builds). A replaced root `agent_config.json` is kept as `agent_config.json.prev`. **Put org-specific settings in `config/agent_config.json`** — it's read before the root one and is never rewritten.
 
 > **定期チェック（v0.2.7〜）/ Periodic check (v0.2.7+):** アプリは 1 日 1 回（v0.2.8〜。前回確認時刻を localStorage `agent-deck-last-update-check` に保存し、24 時間経過していれば起動 30 秒後・1 時間ごとの判定・フォーカス時に実行。v0.2.7 は起動ごと＋4 時間ごと）、**このビルドと同じチャネル**だけを `self_update.py check --json --background` で確認し、更新があればバナーを出すだけです（適用はボタン押下時のみ）。バージョンに prerelease 接尾辞（`-rc1` 等）があるビルドはテスト版とみなし、組織テストチャネル（`org_release_test_file_id`）または GitHub の最新 pre-release（`--test`）を、それ以外は組織本番チャネルまたは GitHub の最新正式版を確認します（v0.2.8〜。それ以前はテスト版でも本番チャネルを確認していた）。組織管理下でそのチャネルが未設定なら自動確認しません（`default_self_update_kind` が `none`）。`--background` は Drive のブラウザログインを**決して開かず**、未認証・オフライン等は静かに終了コード 3 で終わります（Drive を一度でも対話的に認証済みの端末だけが組織チャネルを自動確認できます）。Settings →「Check for Updates Automatically」（旧 "Check for Updates on Startup"）でオフ。実装: `src/lib/updatePolling.ts`、`self_update.rs` の `default_self_update_kind`。
 > The app checks once a day (v0.2.8+: the last check time is kept in localStorage `agent-deck-last-update-check`; when 24 h have passed it runs 30 s after launch, on an hourly due-check, or on focus. v0.2.7 checked at every launch and every 4 h) — against **this build's own channel** only — via `self_update.py check --json --background` — and only shows the banner (applying still needs the button). A build whose version has a prerelease suffix (`-rc1`, ...) is a test build and checks the org test channel or GitHub's newest pre-release (`--test`); others check the org prod channel or GitHub latest (v0.2.8+; earlier versions checked prod even on test builds). An org install that doesn't publish that channel doesn't auto-check (`default_self_update_kind` returns `none`). `--background` **never opens a Drive browser login**; missing auth/offline is a quiet exit 3 (so only machines that have authorized Drive interactively at least once auto-check the org channel). Off via Settings → "Check for Updates Automatically" (formerly "Check for Updates on Startup").
@@ -743,10 +752,12 @@ Org-specific skills (driving internal systems, generating slides from an org tem
 
 ```bash
 # 改行コードの確認（CRLF であること）
-file preflight.bat
+file preflight.bat preflight.ps1
 ```
 
-> **`preflight.bat` への `chcp` 追加は禁止（実インシデント）** — 文字化け対策として `chcp 65001` を追加したところ、Windows 実機で "... was unexpected at this time." という cmd.exe パーサエラーが発生し、スクリプトそのものが動かなくなった。原因はスクリプト内の生 UTF-8 バイト（日本語 echo）と、コードページ切り替えのタイミングが cmd.exe のパーサを混乱させたためと推定。**確定済みの安全な修正は Python 側（`setup.py`/`auth.py`/`skills_catalog.py` の `sys.stdout.reconfigure`）のみ** — `.bat` 側の `chcp` は再度追加しないこと（`python/tests/test_windows_utf8.py::TestPreflightBatDoesNotSetCodepage` がリグレッションガード）。同様に、`preflight.bat` の複数行括弧ブロック（`if (...) else (...)`）に `goto`/パイプを混在させるのも避けること — cmd.exe の解析を混乱させ、非ASCIIとは無関係の構文エラーを引き起こしたことがある（`TestPreflightBatHasNoMultilineParenBlocks` がガード）。
+> **`preflight.ps1` は ASCII のみ・CR+LF（2026-12〜）** — Windows PowerShell 5.1 は BOM の無い .ps1 を ANSI コードページ（日本語版では CP932）で読むため、日本語などの非 ASCII 文字を書かないこと（日英メッセージは `messages/*.txt` に置き、UTF-8 として読んで表示）。スクリプト自身がコンソールを UTF-8 に切り替え、終了時に元に戻します。`python/tests/test_preflight_ps1.py` がガードし、Windows CI では実際に実行して、UTF-8 の出力・壊れた venv の退避・`--` を含む引数の受け渡しを確認しています。
+
+> **`.bat` への `chcp` 追加は禁止（実インシデント。当時の `preflight.bat`。いまは UTF-8 化を preflight.ps1 が担当）** — 文字化け対策として `chcp 65001` を追加したところ、Windows 実機で "... was unexpected at this time." という cmd.exe パーサエラーが発生し、スクリプトそのものが動かなくなった。原因はスクリプト内の生 UTF-8 バイト（日本語 echo）と、コードページ切り替えのタイミングが cmd.exe のパーサを混乱させたためと推定。**確定済みの安全な修正は Python 側（`setup.py`/`auth.py`/`skills_catalog.py` の `sys.stdout.reconfigure`）のみ** — `.bat` 側の `chcp` は再度追加しないこと（`python/tests/test_windows_utf8.py::TestPreflightBatDoesNotSetCodepage` がリグレッションガード）。同様に、`preflight.bat` の複数行括弧ブロック（`if (...) else (...)`）に `goto`/パイプを混在させるのも避けること — cmd.exe の解析を混乱させ、非ASCIIとは無関係の構文エラーを引き起こしたことがある（`TestPreflightBatHasNoMultilineParenBlocks` がガード）。
 
 ---
 
@@ -762,6 +773,7 @@ cd src-tauri && cargo test --lib
 | ファイル / File | 対象 / Target |
 |---|---|
 | `test_self_update.py` | `self_update.py`（atomic swap、マーカー検証、Windows ロック済み exe のリネーム退避、組織リブランド対応、等） |
+| `test_preflight_ps1.py` | Windows の起動前処理 `preflight.ps1`: ASCII+CRLF、コンソールの UTF-8 化と復元、`-ExecutionPolicy Bypass` での起動、`preflight.bat` が転送するだけであること。Windows CI では実際に実行（初回セットアップ・UTF-8 出力・壊れた venv の退避・失敗メッセージ・`--` を含む引数） |
 | `test_cli_mode.py` | CLI モード（`preflight.py --cli`）: 引数の扱い、GUI と同じ起動引数・環境変数、`install_commands.json` の写しの一致、カタログのロジック（`skillCatalog.ts` と同じ規則）、キー操作を流し込んだカタログ画面の動作 |
 | `test_windows_utf8.py` | Windows での UTF-8 stdout/stderr 再設定（CP932/CP1252 文字化け・クラッシュ対策）、全 `.bat` ファイルの ASCII+CRLF チェック、`preflight.bat` に `chcp`/複数行括弧ブロックが無いことのリグレッションガード、`release.yml` の zip 化ステップが `messages/` を含むことの検証 |
 | `test_file_encoding_policy.py` | `python/scripts/**/*.py` を AST スキャンし、非ASCII文字列を `print()` しているファイルに Windows 用ガードが入っていることを検証 |
@@ -812,11 +824,11 @@ Known bug (fixed 2026-07-19): both `install_agent_ui.py` and `self_update.py` us
 
 **原因（実機で確認済み）:** `agent-deck.app` に quarantine 属性が付いたまま直接ダブルクリックすると、macOS の App Translocation により `/private/var/folders/.../AppTranslocation/<ランダムID>/d/` という**毎回変わるパス**からアプリが実行されます。agy の「このフォルダを信頼する」記憶はパス単位（`~/.gemini/trustedFolders.json`）なので、パスが毎回変わると確認ダイアログが何度でも再表示されます。過去にこの問題を自動で回避するコードは存在したことがなく、README.md には以前から手動での `xattr -cr` 回避策のみが記載されていました。
 
-**修正（2026-08-14）:** ZIP に `Initial_setup_for_Mac.command`（`agent-deck.app` と同階層）を同梱し、初回だけこれをダブルクリックして起動する運用に変更しました（`.github/workflows/release.yml` の macOS zip ステップ参照）。中身は `xattr -cr ./agent-deck.app && open ./agent-deck.app` のみ — 起動前に quarantine を解除するため、App Translocation が発生せず、作業ディレクトリも安定します。一度実行すれば `agent-deck.app` 自体の quarantine が解除済みになるため、2回目以降は `agent-deck.app` を直接ダブルクリックするだけで良く、実行後は自身を `tmp/` フォルダへ移動してメインフォルダに残り続けないようにしています。Windows 版ZIP には最初から同梱していませんが、`package_release.py` が mac/win 両ZIPをマージする社内配布ZIPでは（§7c）Windows 環境にもこのファイルが紛れ込むため、`preflight.bat` が起動のたびに削除するようにしています。
+**修正（2026-08-14）:** ZIP に `Initial_setup_for_Mac.command`（`agent-deck.app` と同階層）を同梱し、初回だけこれをダブルクリックして起動する運用に変更しました（`.github/workflows/release.yml` の macOS zip ステップ参照）。中身は `xattr -cr ./agent-deck.app && open ./agent-deck.app` のみ — 起動前に quarantine を解除するため、App Translocation が発生せず、作業ディレクトリも安定します。一度実行すれば `agent-deck.app` 自体の quarantine が解除済みになるため、2回目以降は `agent-deck.app` を直接ダブルクリックするだけで良く、実行後は自身を `tmp/` フォルダへ移動してメインフォルダに残り続けないようにしています。Windows 版ZIP には最初から同梱していませんが、`package_release.py` が mac/win 両ZIPをマージする社内配布ZIPでは（§7c）Windows 環境にもこのファイルが紛れ込むため、起動前処理（現在は `preflight.py`）が起動のたびに削除するようにしています。
 
 **Root cause (confirmed for real):** double-clicking `agent-deck.app` directly while it still carries the quarantine attribute triggers macOS App Translocation, which runs it from `/private/var/folders/.../AppTranslocation/<random-ID>/d/` — a path that changes on every launch. agy's "trust this folder" memory (`~/.gemini/trustedFolders.json`) is keyed by path, so a different path every time means the prompt never stops reappearing. No code ever automated a workaround for this; README.md only ever documented a manual `xattr -cr` step.
 
-**Fix (2026-08-14):** the ZIP now bundles `Initial_setup_for_Mac.command` (sibling to `agent-deck.app`) to double-click once on first launch — see the macOS zip step in `.github/workflows/release.yml`. It's just `xattr -cr ./agent-deck.app && open ./agent-deck.app`, clearing quarantine before the app ever runs, so App Translocation never triggers and the working directory stays stable. Once run, `agent-deck.app` itself is no longer quarantined, so subsequent launches can just double-click it directly — the script moves itself into `tmp/` afterward so it doesn't linger in the main folder. It's never added to the Windows-only GitHub zip, but `package_release.py`'s org-Drive distribution (§7c) merges both platform zips together, so it can still end up in a Windows install that way -- `preflight.bat` deletes it on every launch to clean that up.
+**Fix (2026-08-14):** the ZIP now bundles `Initial_setup_for_Mac.command` (sibling to `agent-deck.app`) to double-click once on first launch — see the macOS zip step in `.github/workflows/release.yml`. It's just `xattr -cr ./agent-deck.app && open ./agent-deck.app`, clearing quarantine before the app ever runs, so App Translocation never triggers and the working directory stays stable. Once run, `agent-deck.app` itself is no longer quarantined, so subsequent launches can just double-click it directly — the script moves itself into `tmp/` afterward so it doesn't linger in the main folder. It's never added to the Windows-only GitHub zip, but `package_release.py`'s org-Drive distribution (§7c) merges both platform zips together, so it can still end up in a Windows install that way -- the pre-launch checks (now `preflight.py`) delete it on every launch to clean that up.
 
 ---
 

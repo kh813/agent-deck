@@ -40,7 +40,7 @@ class TestPreflightBuildStep:
         return (ROOT / name).read_text(encoding="utf-8")
 
     def test_preflight_py_rebuilds_skills(self):
-        # preflight.sh / preflight.bat both hand over to preflight.py.
+        # preflight.sh / preflight.ps1 (via preflight.bat too) hand over to preflight.py.
         src = self._src("preflight.py")
         assert '"skills", "rebuild"' in src, (
             "preflight.py does not call setup.py skills rebuild. Without this, "
@@ -49,7 +49,8 @@ class TestPreflightBuildStep:
 
     def test_both_bootstraps_run_preflight_py(self):
         assert 'exec python3 preflight.py "$@"' in self._src("preflight.sh")
-        assert 'preflight.py" %*' in self._src("preflight.bat")
+        assert "& $py (Join-Path $root 'preflight.py') @passArgs" in self._src("preflight.ps1")
+        assert '-File "%~dp0preflight.ps1" %*' in self._src("preflight.bat")
 
 
 # ── 2. setup.py skills rebuild calls both build and install ───────────────

@@ -31,6 +31,7 @@
       "Edit(${PROJECT_ROOT_RULE}/agent_config.json)",
       "Edit(${PROJECT_ROOT_RULE}/preflight.sh)",
       "Edit(${PROJECT_ROOT_RULE}/preflight.bat)",
+      "Edit(${PROJECT_ROOT_RULE}/preflight.ps1)",
       "Edit(${PROJECT_ROOT_RULE}/preflight.py)",
       "Read(${PROJECT_ROOT_RULE}/python/scripts/automation/ChromeUserData/**)",
       "Read(${PROJECT_ROOT_RULE}/python/scripts/automation/ChromeUserData-bundled/**)",

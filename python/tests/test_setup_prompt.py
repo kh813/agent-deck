@@ -114,10 +114,11 @@ class TestPreflightSetsNonInteractiveEnvVar:
             os.chdir(cwd)
         assert seen["env"] == "1"
 
-    def test_preflight_bat_sets_it(self):
-        src = (ROOT / "preflight.bat").read_bytes().decode("ascii")
-        assert 'AGENT_DECK_NONINTERACTIVE=1' in src, (
-            "preflight.bat no longer sets AGENT_DECK_NONINTERACTIVE -- "
+    def test_preflight_ps1_sets_it(self):
+        # setup.bat (first run) is started by preflight.ps1, before Python exists.
+        src = (ROOT / "preflight.ps1").read_bytes().decode("ascii")
+        assert "$env:AGENT_DECK_NONINTERACTIVE = '1'" in src, (
+            "preflight.ps1 no longer sets AGENT_DECK_NONINTERACTIVE -- "
             "setup.py's _prompt() would fall back to isatty(), which was "
             "confirmed insufficient on Windows."
         )
