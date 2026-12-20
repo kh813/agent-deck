@@ -778,15 +778,40 @@ class TestFolderDialog:
 
 
 class TestTermKeys:
-    def _term(self, data):
+    """The POSIX reader (fed through its pending buffer) and the Windows one
+    (a stand-in msvcrt), on any OS: read_key() picks one by platform."""
+
+    def _posix(self, data):
         t = term.Terminal()
         t._pending = data
-        return t
+        t._read_byte_chunk = lambda timeout: b""  # nothing more from the "keyboard"
+        return t._read_key_posix
 
     def test_alt_letter_is_not_esc(self):
-        t = self._term("\x1bhx")
-        assert t.read_key(0) == "alt-h"
-        assert t.read_key(0) == "x"
+        read = self._posix("\x1bhx")
+        assert read(0) == "alt-h"
+        assert read(0) == "x"
+
+    def test_a_bare_esc_is_still_esc(self):
+        assert self._posix("\x1b")(0) == "esc"
 
     def test_ctrl_o(self):
-        assert self._term("\x0f").read_key(0) == "ctrl-o"
+        assert self._posix("\x0f")(0) == "ctrl-o"
+
+    def test_windows_ctrl_o_and_shift_tab(self, monkeypatch):
+        class FakeMsvcrt:
+            def __init__(self, chars):
+                self.chars = list(chars)
+
+            def kbhit(self):
+                return bool(self.chars)
+
+            def getwch(self):
+                return self.chars.pop(0)
+
+        fake = FakeMsvcrt(["\x0f", "\x00", "\x0f", "."])
+        monkeypatch.setattr(term, "msvcrt", fake, raising=False)
+        t = term.Terminal()
+        assert t._read_key_windows(0) == "ctrl-o"
+        assert t._read_key_windows(0) == "backtab"
+        assert t._read_key_windows(0) == "."  # toggles hidden files there
