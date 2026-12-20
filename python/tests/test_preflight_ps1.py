@@ -118,7 +118,8 @@ STUB_CLI_APP = """import json, os, pathlib
 def main(args):
     root = pathlib.Path(__file__).resolve().parents[3]
     (root / "cli_args.json").write_text(json.dumps(
-        {"args": args, "noninteractive": os.environ.get("AGENT_DECK_NONINTERACTIVE")}), encoding="utf-8")
+        {"args": args, "noninteractive": os.environ.get("AGENT_DECK_NONINTERACTIVE"),
+         "caller_cwd": os.environ.get("AGENT_DECK_CALLER_CWD"), "cwd": os.getcwd()}), encoding="utf-8")
     return 7
 """
 
@@ -217,6 +218,21 @@ def test_bat_without_arguments_or_exe_explains_and_fails(tmp_path):
     assert r.returncode == 1
     assert "agent-deck.bat --cli" in r.stdout.decode("utf-8", "replace")
     assert _calls(tree) == []
+
+
+@windows_only
+def test_bat_passes_the_folder_it_was_started_from(tmp_path):
+    # The CLI changes into the install root; it must still know (and offer)
+    # the folder the user started it from.
+    tree = _tree(tmp_path / "install")
+    elsewhere = tmp_path / "work dir"
+    elsewhere.mkdir()
+    r = subprocess.run(["cmd", "/d", "/c", str(tree / "agent-deck.bat"), "--cli", "--skip-preflight"], cwd=elsewhere,
+                       env=_env(), capture_output=True, stdin=subprocess.DEVNULL, timeout=600)
+    assert r.returncode == 7, (r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"))
+    got = json.loads((tree / "cli_args.json").read_text(encoding="utf-8"))
+    assert Path(got["caller_cwd"]).resolve() == elsewhere.resolve()
+    assert Path(got["cwd"]).resolve() == tree.resolve()
 
 
 @windows_only

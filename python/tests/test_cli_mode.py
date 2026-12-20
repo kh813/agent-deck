@@ -7,6 +7,7 @@ against a fake terminal and a fake catalog API.
 """
 import importlib.util
 import json
+import os
 import sys
 from contextlib import contextmanager
 from datetime import date
@@ -491,3 +492,139 @@ class TestWidgets:
         assert widgets.busy(FakeTerm([]), widgets.blank, "w", lambda: 5) == 5
         with pytest.raises(ValueError):
             widgets.busy(FakeTerm([]), widgets.blank, "w", lambda: (_ for _ in ()).throw(ValueError()))
+
+
+# ── Choosing the working folder (2026-12-20: arbitrary folders failed) ───────
+
+class TestFolderChoice:
+    """A folder dragged from Finder into Terminal arrives shell-escaped
+    (`My\\ Folder `) and was "not found"; the field also started with the
+    current folder in it, so whatever was typed or dropped was appended to
+    that; and the CLI had already moved into the install root, so the
+    folder it was started from was never offered."""
+
+    @pytest.fixture
+    def folders(self, tmp_path):
+        target = tmp_path / "my folder (1)" / "日本語 & co"
+        target.mkdir(parents=True)
+        return tmp_path, target
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell escapes")
+    def test_dragged_in_paths_are_unescaped(self, folders):
+        base, target = folders
+        escaped = str(target).replace(" ", "\\ ").replace("(", "\\(").replace(")", "\\)").replace("&", "\\&")
+        for typed in (str(target), escaped + " ", f"'{target}'", f'"{target}"', f"  {target}  "):
+            assert cli_app.parse_folder_input(typed, "/", is_windows=False) == str(target.resolve()), typed
+
+    def test_windows_quotes_and_backslashes(self, folders, monkeypatch):
+        base, target = folders
+        assert cli_app.parse_folder_input(f'"{target}"', "/", is_windows=True) == str(target.resolve())
+        assert cli_app.parse_folder_input(str(target), "/", is_windows=True) == str(target.resolve())
+
+    def test_relative_paths_are_taken_from_where_the_cli_started(self, folders):
+        base, target = folders
+        rel = str(target.relative_to(base))
+        assert cli_app.parse_folder_input(rel, str(base)) == str(target.resolve())
+
+    def test_home_and_missing(self, folders, monkeypatch):
+        base, target = folders
+        monkeypatch.setenv("HOME", str(base))
+        monkeypatch.setenv("USERPROFILE", str(base))
+        assert cli_app.parse_folder_input("~/" + target.relative_to(base).as_posix(), "/") == str(target.resolve())
+        assert cli_app.parse_folder_input(str(base / "nope"), "/") is None
+        assert cli_app.parse_folder_input("   ", "/") is None
+        assert cli_app.parse_folder_input("'unbalanced", str(base)) is None
+
+    def test_typing_replaces_the_prefilled_folder(self):
+        bg = widgets.blank
+        got = widgets.prompt(FakeTerm(list("/new") + ["enter"]), bg, "T", "en", initial="/old", replace_initial=True)
+        assert got == "/new"
+        # an editing key first keeps the text to edit
+        got = widgets.prompt(FakeTerm(["backspace"] + list("x") + ["enter"]), bg, "T", "en", initial="/old",
+                             replace_initial=True)
+        assert got == "/olx"
+        got = widgets.prompt(FakeTerm(["enter"]), bg, "T", "en", initial="/old", replace_initial=True)
+        assert got == "/old"
+        # without replace_initial: appended, as before
+        assert widgets.prompt(FakeTerm(list("x") + ["enter"]), bg, "T", "en", initial="/old") == "/oldx"
+
+    def _app(self, keys, here, state=None):
+        app = cli_app.App.__new__(cli_app.App)
+        app.term, app.lang, app.state, app.here = FakeTerm(keys), "en", state or {}, here
+        return app
+
+    def test_pick_folder_with_a_dropped_folder(self, folders, monkeypatch):
+        base, target = folders
+        monkeypatch.setattr(cli_app, "save_state", lambda s, path=None: None)
+        typed = str(target) if sys.platform == "win32" else str(target).replace(" ", "\\ ").replace("(", "\\(") \
+            .replace(")", "\\)").replace("&", "\\&") + " "
+        app = self._app(["end", "enter", *typed, "enter"], str(base), {"cwd": str(base)})
+        app.pick_folder(widgets.blank)
+        assert app.state["cwd"] == str(target.resolve())
+        assert app.folder() == str(target.resolve())
+
+    def test_pick_folder_offers_the_folder_the_cli_started_in(self, folders, monkeypatch):
+        base, target = folders
+        monkeypatch.setattr(cli_app, "save_state", lambda s, path=None: None)
+        app = self._app(["down", "enter"], str(target))  # [default, current dir, other]
+        app.pick_folder(widgets.blank)
+        assert app.state["cwd"] == str(target)
+        assert "Current directory" in app.term.frames[0]
+
+    def test_a_missing_folder_says_so_and_keeps_the_choice(self, folders, monkeypatch):
+        base, target = folders
+        monkeypatch.setattr(cli_app, "save_state", lambda s, path=None: None)
+        app = self._app(["end", "enter", *"/no/such/folder", "enter", "enter"], str(base), {"cwd": str(target)})
+        app.pick_folder(widgets.blank)
+        assert app.state["cwd"] == str(target)
+        assert "/no/such/folder" in app.term.frames[-1].replace("\n", "")
+
+    def test_caller_cwd_comes_from_the_environment_once(self, folders, monkeypatch):
+        base, target = folders
+        monkeypatch.setenv("AGENT_DECK_CALLER_CWD", str(target))
+        assert cli_app.caller_cwd() == str(target)
+        assert "AGENT_DECK_CALLER_CWD" not in os.environ, "a session must not inherit it"
+        assert cli_app.caller_cwd() == os.getcwd()
+        monkeypatch.setenv("AGENT_DECK_CALLER_CWD", str(base / "gone"))
+        assert cli_app.caller_cwd() == os.getcwd()
+
+    def test_preflight_py_records_it_before_changing_folder(self, monkeypatch, tmp_path):
+        pf = _preflight()
+        monkeypatch.delenv("AGENT_DECK_CALLER_CWD", raising=False)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(pf, "run_cli", lambda a: 0)
+        assert pf.main(["--cli", "--skip-preflight"]) == 0
+        assert os.environ["AGENT_DECK_CALLER_CWD"] == os.getcwd()
+        # set by a wrapper already: kept
+        monkeypatch.setenv("AGENT_DECK_CALLER_CWD", "/from/wrapper")
+        pf.main(["--cli", "--skip-preflight"])
+        assert os.environ["AGENT_DECK_CALLER_CWD"] == "/from/wrapper"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="runs agent-deck.sh with bash")
+    def test_agent_deck_sh_passes_the_callers_folder(self, tmp_path):
+        import shutil
+        import subprocess
+        tree = tmp_path / "install"
+        (tree / "python" / "scripts" / "setup").mkdir(parents=True)
+        (tree / "python" / "scripts" / "cli").mkdir(parents=True)
+        shutil.copy(ROOT / "agent-deck.sh", tree / "agent-deck.sh")
+        shutil.copy(ROOT / "python" / "scripts" / "setup" / "preflight.py", tree / "python" / "scripts" / "setup")
+        (tree / "python" / "scripts" / "cli" / "__init__.py").write_text("", encoding="utf-8")
+        (tree / "python" / "scripts" / "cli" / "app.py").write_text(
+            "import os, pathlib\n"
+            "def main(args):\n"
+            "    pathlib.Path(__file__).resolve().parents[3].joinpath('seen.txt').write_text(\n"
+            "        os.environ['AGENT_DECK_CALLER_CWD'] + '|' + os.getcwd(), encoding='utf-8')\n"
+            "    return 0\n", encoding="utf-8")
+        elsewhere = tmp_path / "work dir"
+        elsewhere.mkdir()
+        bindir = tmp_path / "_bin"
+        bindir.mkdir()
+        (bindir / "python3").symlink_to(sys.executable)
+        env = dict(os.environ, PATH=f"{bindir}:/usr/bin:/bin")
+        env.pop("AGENT_DECK_CALLER_CWD", None)
+        subprocess.run(["bash", str(tree / "agent-deck.sh"), "--cli", "--skip-preflight"], cwd=elsewhere, env=env,
+                       check=True, capture_output=True, text=True)
+        caller, cwd = (tree / "seen.txt").read_text(encoding="utf-8").split("|")
+        assert Path(caller).resolve() == elsewhere.resolve()
+        assert Path(cwd).resolve() == tree.resolve()

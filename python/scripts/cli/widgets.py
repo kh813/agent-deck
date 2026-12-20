@@ -136,10 +136,15 @@ def select(term, bg, title, items, lang, index=0, hint=None):
             return int(k) - 1
 
 
-def prompt(term, bg, title, lang, initial="", note=""):
-    """A one-line text field; the text, or None on Esc."""
+def prompt(term, bg, title, lang, initial="", note="", replace_initial=False):
+    """A one-line text field; the text, or None on Esc.
+
+    replace_initial: the initial text is shown selected, and the first
+    character typed (or pasted / dropped in) replaces it, as in a GUI text
+    box; any editing key (arrows, Backspace, ...) keeps it to edit instead."""
     text = list(initial)
     pos = len(text)
+    selected = replace_initial and bool(text)
     while True:
         cols, rows = term.size()
         inner = _box_width(cols, 80)
@@ -150,8 +155,11 @@ def prompt(term, bg, title, lang, initial="", note=""):
         shift = max(0, width(before) - (inner - 2))
         shown = slice_cols(s + " ", shift, shift + inner)
         cur = width(before) - shift
-        field = [(slice_cols(shown, 0, cur), "rev"), (slice_cols(shown, cur, cur + 1) or " ", "sel"),
-                 (slice_cols(shown, cur + 1, inner), "rev")]
+        if selected:
+            field = [(slice_cols(shown, 0, inner), "sel")]
+        else:
+            field = [(slice_cols(shown, 0, cur), "rev"), (slice_cols(shown, cur, cur + 1) or " ", "sel"),
+                     (slice_cols(shown, cur + 1, inner), "rev")]
         body.append(field)
         term.draw(overlay(bg(cols, rows), make_box(title, body, t(lang, "inputHint"), inner), cols, rows))
         k = term.read_key(0.5)
@@ -161,6 +169,10 @@ def prompt(term, bg, title, lang, initial="", note=""):
             return "".join(text)
         if k in ("esc", "ctrl-c"):
             return None
+        if selected:
+            selected = False
+            if len(k) == 1 and k.isprintable():
+                text, pos = [], 0
         if k == "backspace":
             if pos > 0:
                 del text[pos - 1]

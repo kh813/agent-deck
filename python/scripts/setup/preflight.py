@@ -160,6 +160,9 @@ def split_args(argv):
 
 
 def main(argv=None) -> int:
+    # Before run_checks() changes into the install root (agent-deck.sh /
+    # preflight.ps1 already set it when they started us).
+    os.environ.setdefault("AGENT_DECK_CALLER_CWD", os.getcwd())
     cli, skip, rest = split_args(sys.argv[1:] if argv is None else argv)
     if not cli:
         if rest and rest[0] in ("-h", "--help"):

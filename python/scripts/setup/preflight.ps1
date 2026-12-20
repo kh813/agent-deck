@@ -39,6 +39,9 @@
 $ErrorActionPreference = 'Continue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = [IO.Path]::GetFullPath((Join-Path $here '..\..\..'))
+# The CLI starts in the install root; it offers (and resolves relative
+# paths against) the folder it was started from.
+$env:AGENT_DECK_CALLER_CWD = (Get-Location).ProviderPath
 Set-Location -LiteralPath $root
 
 # The arguments as given. Taken from the raw command line rather than $args,

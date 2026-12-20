@@ -29,7 +29,8 @@ TEXT = {
     "pickFolder": ("作業フォルダを選択", "Choose a working folder"),
     "folderCurrent": ("現在のディレクトリ: {path}", "Current directory: {path}"),
     "folderOther": ("別のフォルダを入力…", "Type another folder…"),
-    "folderPrompt": ("作業フォルダのパス", "Working folder path"),
+    "folderPrompt": ("作業フォルダのパスを入力してください。フォルダをこのウィンドウにドラッグ＆ドロップしても入力できます。",
+                     "Type the working folder's path, or drag the folder into this window."),
     "folderMissing": ("フォルダが見つかりません: {path}", "Folder not found: {path}"),
 
     # ── Session ──

@@ -26,6 +26,7 @@ paste, themes and fonts.
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +38,47 @@ from .text import detect_lang, t
 
 STATE_FILE = PROJECT_ROOT / "tmp" / "cli-state.json"
 MAX_FOLDERS = 5
+IS_WINDOWS = sys.platform == "win32"
+
+
+def caller_cwd() -> str:
+    """The folder the CLI was started from. agent-deck.sh / preflight.ps1 /
+    preflight.py all change into the install root before we run, so they
+    pass it along in AGENT_DECK_CALLER_CWD (taken out of the environment
+    here, so a session started from the CLI doesn't inherit a stale one)."""
+    f = os.environ.pop("AGENT_DECK_CALLER_CWD", "")
+    return f if f and Path(f).is_dir() else os.getcwd()
+
+
+def parse_folder_input(typed: str, base: str, is_windows: bool = IS_WINDOWS):
+    """The folder a typed / pasted / dragged-in path names, resolved and
+    absolute; None if there is no such folder. A relative path is taken
+    from base (the folder the CLI was started from).
+
+    Dragging a folder from Finder into Terminal inserts its path with
+    shell escapes (`/Users/me/My\\ Folder `), and other terminals quote it
+    (`'/Users/me/My Folder'`): both are undone on macOS/Linux. On Windows a
+    dropped path may be in double quotes; backslashes are separators there."""
+    s = (typed or "").strip()
+    if not s:
+        return None
+    candidates = [s]
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
+        candidates.append(s[1:-1])
+    if not is_windows:
+        try:
+            parts = shlex.split(s)
+        except ValueError:
+            parts = []
+        if len(parts) == 1:
+            candidates.append(parts[0])
+    for c in candidates:
+        p = Path(os.path.expanduser(c))
+        if not p.is_absolute():
+            p = Path(base) / p
+        if p.is_dir():
+            return str(p.resolve())
+    return None
 
 # ── Remembered choices ─────────────────────────────────────────────────────
 
@@ -113,6 +155,7 @@ class App:
         self.lang = lang or self.state.get("lang") or detect_lang()
         self.term = Terminal()
         self.preflight_done = True  # preflight.py ran it before starting us
+        self.here = caller_cwd()
 
     def T(self, key, **kw):
         return t(self.lang, key, **kw)
@@ -224,7 +267,7 @@ class App:
         save_state(self.state)
 
     def pick_folder(self, bg):
-        here = os.getcwd()
+        here = self.here
         options = [("", self.T("defaultFolder"))]
         if Path(here).resolve() != PROJECT_ROOT.resolve():
             options.append((here, self.T("folderCurrent", path=here)))
@@ -237,15 +280,16 @@ class App:
             return
         f = options[idx][0]
         if f is None:
+            # The current choice is shown selected: typing, pasting or
+            # dropping a folder replaces it (it used to be appended to it).
             typed = widgets.prompt(self.term, bg, self.T("pickFolder"), self.lang, initial=self.folder() or here,
-                                   note=self.T("folderPrompt"))
-            if not typed:
+                                   note=self.T("folderPrompt"), replace_initial=True)
+            if not typed or not typed.strip():
                 return
-            f = os.path.expanduser(typed.strip().strip("\"'"))
-            if not Path(f).is_dir():
-                widgets.message(self.term, bg, self.T("folderMissing", path=f), self.lang, style="error")
+            f = parse_folder_input(typed, here)
+            if f is None:
+                widgets.message(self.term, bg, self.T("folderMissing", path=typed.strip()), self.lang, style="error")
                 return
-            f = str(Path(f).resolve())
         if f:
             remember_folder(self.state, f)
         else:
@@ -432,11 +476,11 @@ def main(argv=None) -> int:
                 return 2
             app.state["engine"] = opts["engine"]
         if opts["cwd"]:
-            f = Path(os.path.expanduser(opts["cwd"]))
-            if not f.is_dir():
-                print(app.T("folderMissing", path=f), file=sys.stderr)
+            f = parse_folder_input(opts["cwd"], app.here)
+            if f is None:
+                print(app.T("folderMissing", path=opts["cwd"]), file=sys.stderr)
                 return 2
-            remember_folder(app.state, str(f.resolve()))
+            remember_folder(app.state, f)
         save_state(app.state)
         e, exe = app.chosen_engine()
         if not exe:
