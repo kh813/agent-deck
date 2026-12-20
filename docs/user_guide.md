@@ -196,8 +196,8 @@ While a skill is running or the agent is responding (the screen is updating), or
 You can also use agent-deck in a terminal without its window. In the agent-deck folder, run one of:
 
 ```
-python3 preflight.py --cli        # Mac（./preflight.sh --cli でも同じ / same as ./preflight.sh --cli）
-.\preflight.bat --cli             # Windows（コマンドプロンプト・PowerShell どちらでも / from cmd or PowerShell）
+./agent-deck.sh --cli             # Mac（ターミナル / Terminal）
+.\agent-deck.bat --cli            # Windows（コマンドプロンプト・PowerShell どちらでも / from cmd or PowerShell）
 ```
 
 起動前処理のあとにメニューが開き、矢印キーと Enter で操作します。セッションの開始（エンジン・作業フォルダの選択）、スキルカタログ（カタログ・マイスキル・インストール済み）、agent-deck の更新ができます。スキルの作成・編集は、いつも使っているテキストエディタ（Mac は nano など、Windows はメモ帳）で SKILL.md を開いて行います。複数タブ・Web UI・画像の貼り付けは GUI 版だけの機能です。

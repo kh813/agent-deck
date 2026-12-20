@@ -170,7 +170,7 @@ def build_package(channel: str, staging: Path, config_toml: Path = None,
     ship identical python/config/agent_config.json/messages content, so
     extracting the second directly over the first is a same-content
     overwrite, not a real merge conflict -- only the platform-specific
-    bundle/exe and preflight.sh/.bat actually differ between them.
+    bundle/exe and agent-deck.sh/.bat actually differ between them.
     """
     release = release or su._fetch_release(channel)
     tag = release["tag_name"]

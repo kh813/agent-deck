@@ -125,7 +125,8 @@ class TestAllTrackedBatFilesArePureAsciiCrlf:
 
 
 class TestPreflightBatHasNoMultilineParenBlocks:
-    """Regression guard (2026-07-21): preflight.bat had multi-line
+    """Regression guard (2026-07-21): preflight.bat (agent-deck.bat since
+    2026-12-20) had multi-line
     parenthesized if/else blocks containing a nested `goto` to a label
     outside the block -- confirmed for real to cause a cmd.exe
     malformed-builtin-syntax error on a wrapping project's own copy of
@@ -138,14 +139,14 @@ class TestPreflightBatHasNoMultilineParenBlocks:
     just part of literal echo text) to catch a reintroduction."""
 
     def test_no_multiline_paren_blocks(self):
-        src = (ROOT / "preflight.bat").read_bytes().decode("ascii")
+        src = (ROOT / "agent-deck.bat").read_bytes().decode("ascii")
         offenders = [
             (i, ln) for i, ln in enumerate(src.splitlines(), 1)
             if not ln.strip().lower().startswith("rem")
             and ln.rstrip().endswith("(")
         ]
         assert not offenders, (
-            f"preflight.bat has a line ending in an open paren (a "
+            f"agent-deck.bat has a line ending in an open paren (a "
             f"multi-line if/else block): {offenders} -- this class of "
             "construct, especially combined with a nested goto or pipe, "
             "has caused real cmd.exe parser corruption on Windows. Use "
@@ -232,8 +233,8 @@ class TestWindowsCleansUpMacLauncher:
     up (confirmed for real this scenario is possible)."""
 
     def test_preflight_py_deletes_the_launcher_on_windows(self):
-        # preflight.bat hands over to preflight.py, which runs on every launch.
-        src = (ROOT / "preflight.py").read_text(encoding="utf-8")
+        # agent-deck.bat / preflight.ps1 hand over to preflight.py, which runs on every launch.
+        src = (ROOT / "python" / "scripts" / "setup" / "preflight.py").read_text(encoding="utf-8")
         assert '(root / "Initial_setup_for_Mac.command").unlink()' in src
         i = src.index("Initial_setup_for_Mac.command")
         assert "if IS_WINDOWS:" in src[i - 200:i]

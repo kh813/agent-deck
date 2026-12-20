@@ -36,21 +36,21 @@ def _skill_mds(roots):
 # ── 1. preflight bootstraps builds skills before launch ───────────────────
 
 class TestPreflightBuildStep:
-    def _src(self, name: str) -> str:
-        return (ROOT / name).read_text(encoding="utf-8")
+    def _src(self, rel: str) -> str:
+        return (ROOT / rel).read_text(encoding="utf-8")
 
     def test_preflight_py_rebuilds_skills(self):
-        # preflight.sh / preflight.ps1 (via preflight.bat too) hand over to preflight.py.
-        src = self._src("preflight.py")
+        # agent-deck.sh / preflight.ps1 (via agent-deck.bat too) hand over to preflight.py.
+        src = self._src("python/scripts/setup/preflight.py")
         assert '"skills", "rebuild"' in src, (
             "preflight.py does not call setup.py skills rebuild. Without this, "
             "python/skills/ can be stale on first launch."
         )
 
     def test_both_bootstraps_run_preflight_py(self):
-        assert 'exec python3 preflight.py "$@"' in self._src("preflight.sh")
-        assert "& $py (Join-Path $root 'preflight.py') @passArgs" in self._src("preflight.ps1")
-        assert '-File "%~dp0preflight.ps1" %*' in self._src("preflight.bat")
+        assert 'exec python3 python/scripts/setup/preflight.py "$@"' in self._src("agent-deck.sh")
+        assert "& $py (Join-Path $here 'preflight.py') @passArgs" in self._src("python/scripts/setup/preflight.ps1")
+        assert '-File "%~dp0python\\scripts\\setup\\preflight.ps1" %*' in self._src("agent-deck.bat")
 
 
 # ── 2. setup.py skills rebuild calls both build and install ───────────────

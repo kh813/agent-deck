@@ -145,7 +145,7 @@ describe("pre-launch once across tabs", () => {
   it("two tabs starting together run preflight once; a later start skips it", async () => {
     const { preflightOnce } = await import("../lib/preflightOnce");
     preflightOnce.reset();
-    const opts = (id: string) => ({ sessionId: id, command: "agy", preLaunchCommand: "bash", preLaunchArgs: ["preflight.sh"] });
+    const opts = (id: string) => ({ sessionId: id, command: "agy", preLaunchCommand: "bash", preLaunchArgs: ["agent-deck.sh"] });
     const a = renderHook(() => useChatSession(opts("tab-a")));
     const b = renderHook(() => useChatSession(opts("tab-b")));
     await act(async () => {});

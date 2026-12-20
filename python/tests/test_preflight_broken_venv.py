@@ -1,9 +1,9 @@
-"""preflight.sh (-> preflight.py) / preflight.ps1: a venv whose interpreter exists but no
+"""agent-deck.sh (-> python/scripts/setup/preflight.py) / preflight.ps1: a venv whose interpreter exists but no
 longer runs (e.g. built from a Homebrew Python that `brew upgrade` later
 removed -- confirmed for real) must be moved aside so first-time setup
 rebuilds it, instead of every venv-backed feature silently failing.
 
-preflight.sh is run for real in a temp tree whose setup.py is a stub that
+agent-deck.sh is run for real in a temp tree whose setup.py is a stub that
 just records how it was called; preflight.ps1 is checked statically here and
 run for real on Windows by test_preflight_ps1.py."""
 import os
@@ -16,7 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="runs preflight.sh with bash")
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="runs agent-deck.sh with bash")
 
 STUB_SETUP = """import sys, pathlib
 root = pathlib.Path(__file__).resolve().parents[3]
@@ -28,8 +28,9 @@ with open(root / "calls.log", "a") as f:
 def _tree(tmp_path: Path) -> Path:
     (tmp_path / "python" / "scripts" / "setup").mkdir(parents=True)
     (tmp_path / "python" / "scripts" / "setup" / "setup.py").write_text(STUB_SETUP)
-    shutil.copy(ROOT / "preflight.sh", tmp_path / "preflight.sh")
-    shutil.copy(ROOT / "preflight.py", tmp_path / "preflight.py")
+    shutil.copy(ROOT / "agent-deck.sh", tmp_path / "agent-deck.sh")
+    shutil.copy(ROOT / "python" / "scripts" / "setup" / "preflight.py",
+                tmp_path / "python" / "scripts" / "setup" / "preflight.py")
     return tmp_path
 
 
@@ -40,7 +41,7 @@ def _run(tree: Path) -> list:
     bindir.mkdir(exist_ok=True)
     (bindir / "python3").symlink_to(sys.executable)
     env["PATH"] = f"{bindir}:{env['PATH']}"
-    subprocess.run(["bash", str(tree / "preflight.sh")], cwd=tree, env=env,
+    subprocess.run(["bash", str(tree / "agent-deck.sh")], cwd=tree, env=env,
                    check=True, capture_output=True, text=True)
     log = tree / "calls.log"
     return log.read_text().splitlines() if log.exists() else []
@@ -97,7 +98,7 @@ def test_venv_without_interpreter_is_left_alone(tmp_path):
 
 def test_preflight_ps1_moves_broken_venv_but_keeps_empty_marker():
     # Statically here; test_preflight_ps1.py runs it for real on Windows.
-    src = (ROOT / "preflight.ps1").read_bytes().decode("ascii")
+    src = (ROOT / "python" / "scripts" / "setup" / "preflight.ps1").read_bytes().decode("ascii")
     check = src.index("if ((Test-Path -LiteralPath $venvPy) -and -not (Test-Python $venvPy))")
     move = src.index("Move-Item -LiteralPath $venvDir -Destination $broken")
     setup = src.index("if (-not (Test-Path -LiteralPath $venvDir -PathType Container))")

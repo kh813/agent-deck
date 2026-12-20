@@ -43,7 +43,7 @@ yarn-error.log*
 
 # Python (bundled skills + automation code)
 /app/venv/
-# Broken venvs moved aside by preflight.sh/.bat and migration/ scripts
+# Broken venvs moved aside by the pre-launch checks (preflight.py/.ps1) and migration/ scripts
 /venv.broken/
 /venv.broken-*/
 __pycache__/

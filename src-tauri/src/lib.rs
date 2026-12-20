@@ -24,7 +24,7 @@ fn greet(name: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Bring the install's top-level files (preflight, agent_config.json,
+    // Bring the install's top-level files (agent-deck.sh/.bat, agent_config.json,
     // AGENTS.md, ...) up to this build's versions before anything reads
     // them -- self-update never replaces them (see root_files.rs). Skipped
     // when running from a dev build (target/).

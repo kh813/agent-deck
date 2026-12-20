@@ -19,11 +19,11 @@
   ],
   "pre_launch_macos": {
     "command": "bash",
-    "args": ["preflight.sh"]
+    "args": ["agent-deck.sh"]
   },
   "pre_launch_windows": {
     "command": "powershell",
-    "args": ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "preflight.ps1"]
+    "args": ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "python\\scripts\\setup\\preflight.ps1"]
   },
   "pre_launch_required": true
 }

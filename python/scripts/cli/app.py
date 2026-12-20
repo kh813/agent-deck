@@ -1,6 +1,7 @@
 """agent-deck CLI mode: the app's features in a terminal.
 
-Started by `preflight.py --cli` (after the usual pre-launch checks) or the
+Started by `./agent-deck.sh --cli` / `agent-deck.bat --cli` (via
+python/scripts/setup/preflight.py, after the usual pre-launch checks) or the
 `agent-deck --cli` alias. With no command it opens a full-screen menu:
 
   * start a session (agy / Claude Code ...) in this terminal, with the same

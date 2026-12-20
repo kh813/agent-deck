@@ -51,7 +51,7 @@ Tauri、Rust、および React を使用して構築されており、軽量で�
 * **ポータブルZIP配布**
   * インストーラーによる配置ではなく、ダウンロードしたZIPを展開してすぐに実行できるポータブル設計。
 * **CLI モード（ターミナルだけで使う）**
-  * `python3 preflight.py --cli`（Windows は `preflight.bat --cli`、アプリ本体の `agent-deck --cli` も同じ）で、起動前処理のあとに全画面のメニュー（TUI）が開きます。セッションの開始、スキルカタログ（共有・インポート・作成・編集など）、更新に対応しています。複数タブ・Web UI・画像の貼り付けは GUI 版のみです。詳しくは [管理者ガイド](docs/admin_guide.md) の「CLI モード」を参照してください。
+  * `./agent-deck.sh --cli`（Windows は `agent-deck.bat --cli`、アプリ本体の `agent-deck --cli` も同じ）で、起動前処理のあとに全画面のメニュー（TUI）が開きます。セッションの開始、スキルカタログ（共有・インポート・作成・編集など）、更新に対応しています。複数タブ・Web UI・画像の貼り付けは GUI 版のみです。詳しくは [管理者ガイド](docs/admin_guide.md) の「CLI モード」を参照してください。
 * **スキルカタログ（組織内共有・自動配布）**
   * Google Drive 上の共有フォルダをスキルカタログとして利用し、チーム内でスキルを共有できます（下記参照）。
 
@@ -194,7 +194,7 @@ A personal skill that copies a finished Artifact to any location on Google Drive
     { "id": "agy", "name": "Antigravity", "command": "agy", "args": [] }
   ],
   "pre_launch_command": "bash",
-  "pre_launch_args": ["preflight.sh"],
+  "pre_launch_args": ["agent-deck.sh"],
   "pre_launch_required": true
 }
 ```
@@ -209,8 +209,8 @@ OS ごとに異なるコマンドを実行したい場合は、`pre_launch_macos
   "engines": [
     { "id": "agy", "name": "Antigravity", "command": "agy", "args": [] }
   ],
-  "pre_launch_macos":   { "command": "bash", "args": ["preflight.sh"] },
-  "pre_launch_windows": { "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "preflight.ps1"] },
+  "pre_launch_macos":   { "command": "bash", "args": ["agent-deck.sh"] },
+  "pre_launch_windows": { "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "python\\scripts\\setup\\preflight.ps1"] },
   "pre_launch_required": true
 }
 ```

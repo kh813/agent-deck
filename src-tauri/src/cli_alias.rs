@@ -1,13 +1,14 @@
-// `agent-deck --cli [ARGS...]`: an alias for `preflight.py --cli [ARGS...]`,
-// agent-deck's CLI mode (see preflight.py and python/scripts/cli/). The app
-// opens no window; it hands the terminal to the install's preflight script
-// (preflight.sh / preflight.ps1, which find a Python and run preflight.py)
-// and exits with its exit code.
+// `agent-deck --cli [ARGS...]`: an alias for `agent-deck.sh --cli [ARGS...]`
+// (Windows: `agent-deck.bat --cli`), agent-deck's CLI mode (see
+// python/scripts/setup/preflight.py and python/scripts/cli/). The app opens
+// no window; it hands the terminal to the install's bootstrap script
+// (agent-deck.sh / python\scripts\setup\preflight.ps1, which find a Python
+// and run preflight.py) and exits with its exit code.
 //
 // Windows: the exe is a GUI-subsystem program, so it has no console of its
 // own, and cmd.exe doesn't wait for it -- sharing the parent's console would
 // leave the prompt and the CLI fighting over the keyboard. It opens a new
-// console window instead (AllocConsole); `preflight.bat --cli` runs in the
+// console window instead (AllocConsole); `agent-deck.bat --cli` runs in the
 // current one. It runs preflight.ps1 under PowerShell (not cmd.exe, whose
 // console stays CP932 on Japanese Windows), with `-ExecutionPolicy Bypass`
 // since .ps1 files are blocked by default (for this process only).
@@ -27,7 +28,7 @@ pub(crate) fn cli_args(args: &[String]) -> Option<Vec<String>> {
 /// (program, args) that start the CLI mode in `root`.
 pub(crate) fn cli_command(root: &Path, is_windows: bool, rest: &[String]) -> (String, Vec<String>) {
     if is_windows {
-        let ps1 = root.join("preflight.ps1").to_string_lossy().into_owned();
+        let ps1 = root.join("python").join("scripts").join("setup").join("preflight.ps1").to_string_lossy().into_owned();
         let mut args: Vec<String> =
             ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"].iter().map(|s| s.to_string()).collect();
         args.push(ps1);
@@ -35,7 +36,7 @@ pub(crate) fn cli_command(root: &Path, is_windows: bool, rest: &[String]) -> (St
         args.extend(rest.iter().cloned());
         (windows_powershell(), args)
     } else {
-        let sh = root.join("preflight.sh").to_string_lossy().into_owned();
+        let sh = root.join("agent-deck.sh").to_string_lossy().into_owned();
         let mut args = vec![sh, "--cli".to_string()];
         args.extend(rest.iter().cloned());
         ("bash".to_string(), args)
@@ -76,8 +77,8 @@ pub fn run_from_args() -> Option<i32> {
         }
     };
     let root = resolve_project_root(exe.clone());
-    // Same as the app's startup: bring preflight.py & co. up to this
-    // build's versions first (an update replaces only the app itself).
+    // Same as the app's startup: bring agent-deck.sh/.bat & co. up to this
+    // build's versions first (python/ is refreshed by the update itself).
     if !is_development_mode(&exe) {
         crate::root_files::sync_root_files(&root);
     }
@@ -121,28 +122,32 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_preflight_script_with_cli() {
+    fn runs_the_bootstrap_script_with_cli() {
         let root = Path::new("/opt/agent-deck");
         let (p, a) = cli_command(root, false, &s(&["skills"]));
         assert_eq!(p, "bash");
-        assert_eq!(a, vec![root.join("preflight.sh").to_string_lossy().into_owned(), "--cli".into(), "skills".into()]);
+        assert_eq!(a, vec![root.join("agent-deck.sh").to_string_lossy().into_owned(), "--cli".into(), "skills".into()]);
         let (p, a) = cli_command(root, true, &s(&["start", "--", "-x"]));
         assert!(p.to_lowercase().ends_with("powershell") || p.to_lowercase().ends_with("powershell.exe"), "{p}");
         assert_eq!(&a[..5], &s(&["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])[..]);
-        assert!(a[5].ends_with("preflight.ps1"));
+        assert_eq!(a[5], root.join("python").join("scripts").join("setup").join("preflight.ps1").to_string_lossy());
         assert_eq!(&a[6..], &s(&["--cli", "start", "--", "-x"])[..]);
     }
 
     #[test]
     fn the_scripts_hand_cli_args_to_preflight_py() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let sh = std::fs::read_to_string(root.join("preflight.sh")).unwrap();
-        assert!(sh.contains("preflight.py \"$@\""), "preflight.sh must pass its args on");
-        let bat = std::fs::read_to_string(root.join("preflight.bat")).unwrap();
-        assert!(bat.contains("-ExecutionPolicy Bypass -File \"%~dp0preflight.ps1\" %*"), "preflight.bat must run preflight.ps1 with its args");
-        let ps1 = std::fs::read_to_string(root.join("preflight.ps1")).unwrap();
-        assert!(ps1.contains("& $py (Join-Path $root 'preflight.py') @passArgs"), "preflight.ps1 must pass its args on");
-        let py = std::fs::read_to_string(root.join("preflight.py")).unwrap();
+        let setup = root.join("python").join("scripts").join("setup");
+        let sh = std::fs::read_to_string(root.join("agent-deck.sh")).unwrap();
+        assert!(sh.contains("python3 python/scripts/setup/preflight.py \"$@\""), "agent-deck.sh must pass its args on");
+        let bat = std::fs::read_to_string(root.join("agent-deck.bat")).unwrap();
+        assert!(
+            bat.contains("-ExecutionPolicy Bypass -File \"%~dp0python\\scripts\\setup\\preflight.ps1\" %*"),
+            "agent-deck.bat must run preflight.ps1 with its args"
+        );
+        let ps1 = std::fs::read_to_string(setup.join("preflight.ps1")).unwrap();
+        assert!(ps1.contains("& $py (Join-Path $here 'preflight.py') @passArgs"), "preflight.ps1 must pass its args on");
+        let py = std::fs::read_to_string(setup.join("preflight.py")).unwrap();
         assert!(py.contains("\"--cli\""));
     }
 }

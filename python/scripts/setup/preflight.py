@@ -2,22 +2,28 @@
 """agent-deck pre-launch checks, shared by macOS and Windows -- and the way
 into the CLI mode.
 
-    python3 preflight.py                  checks only (what the app runs before a session)
-    python3 preflight.py --cli [ARGS...]  checks, then the CLI mode (also: `preflight.py cli`)
-    python3 preflight.py --cli --skip-preflight [ARGS...]   the CLI mode without the checks
+    ./agent-deck.sh --cli [ARGS...]       (macOS) checks, then the CLI mode
+    agent-deck.bat --cli [ARGS...]        (Windows) the same
+    ./agent-deck.sh                       checks only (what the app runs before a session)
+    agent-deck.bat --checks               (Windows) checks only; with no arguments
+                                          agent-deck.bat starts agent-deck.exe instead
+    ... --cli --skip-preflight [ARGS...]  the CLI mode without the checks
 
-`agent-deck --cli` (the app itself), `preflight.sh --cli` and
-`preflight.bat --cli` / `preflight.ps1 --cli` (Windows) are aliases for `preflight.py --cli`. For the CLI's own
-commands and options: `preflight.py --cli --help`.
+`agent-deck --cli` (the app itself) is an alias. This file can also be run
+directly (`python3 python/scripts/setup/preflight.py --cli`, also `cli`).
+For the CLI's own commands and options: `agent-deck.sh --cli --help`.
 
 The checks: creates the venv and builds skills on first run, repairs a
 broken venv, refreshes config and keeps skills up to date on every run.
 
-preflight.sh / preflight.ps1 are thin bootstraps that only find a Python
-(Windows: setup.bat downloads one if the PC has none; preflight.ps1 also
-switches the console to UTF-8, and preflight.bat just runs preflight.ps1)
-and hand over to this file -- everything from here on is the same code on
-both OSes.
+agent-deck.sh (install root) / preflight.ps1 (next to this file) are thin bootstraps that
+only find a Python (Windows: setup.bat downloads one if the PC has none;
+preflight.ps1 also switches the console to UTF-8, and agent-deck.bat just
+runs preflight.ps1) and hand over to this file -- everything from here on is
+the same code on both OSes.
+
+Lives in python/scripts/setup/ (2026-12-20; it was preflight.py at the
+install root), so the install root is three folders up.
 
 Run by the app non-interactively (its output is captured, no terminal), so
 the checks must never wait for input: AGENT_DECK_NONINTERACTIVE=1 makes
@@ -31,7 +37,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[3]
 IS_WINDOWS = sys.platform == "win32"
 
 
@@ -147,7 +153,9 @@ def split_args(argv):
         cli = True
         argv.remove("--cli")
     skip = "--skip-preflight" in argv
-    argv = [a for a in argv if a != "--skip-preflight"]
+    # --checks: "the checks only", the default anyway; it exists because
+    # agent-deck.bat with no arguments starts the app instead.
+    argv = [a for a in argv if a not in ("--skip-preflight", "--checks")]
     return cli, skip, argv
 
 

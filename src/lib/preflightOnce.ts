@@ -1,4 +1,4 @@
-// The pre-launch step (preflight.sh / .bat: config check, Python setup,
+// The pre-launch step (agent-deck.sh / preflight.ps1: config check, Python setup,
 // skill rebuild) works on the whole install, not on a tab's folder, so it
 // runs once per app launch (app_specs.md 5.7.4): the first session start
 // runs it; a start while it is running waits for that run; later starts skip

@@ -1,4 +1,4 @@
-"""agent-deck's CLI mode (preflight.py --cli -> python/scripts/cli/).
+"""agent-deck's CLI mode (agent-deck.sh/.bat --cli -> python/scripts/setup/preflight.py -> python/scripts/cli/).
 
 Covers: preflight.py's argument handling, the engine launch rules shared
 with the app (pty.rs), the catalog logic ported from src/lib/skillCatalog.ts,
@@ -23,7 +23,7 @@ from cli.text import TEXT, detect_lang, pick_lang, t  # noqa: E402
 
 
 def _preflight():
-    spec = importlib.util.spec_from_file_location("preflight_under_test", ROOT / "preflight.py")
+    spec = importlib.util.spec_from_file_location("preflight_under_test", ROOT / "python" / "scripts" / "setup" / "preflight.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -92,8 +92,22 @@ class TestPreflightArgs:
         assert pf.run_cli([], root=tmp_path) == 1
         assert "python/scripts/cli/" in capsys.readouterr().out
 
+    def test_checks_flag_means_checks_only(self, monkeypatch):
+        # agent-deck.bat --checks (with no arguments the .bat starts the app)
+        pf = _preflight()
+        assert pf.split_args(["--checks"]) == (False, False, [])
+        ran = []
+        monkeypatch.setattr(pf, "run_checks", lambda **kw: ran.append(kw) or 0)
+        monkeypatch.setattr(pf, "run_cli", lambda a: pytest.fail("no CLI for --checks"))
+        assert pf.main(["--checks"]) == 0
+        assert ran == [{"interactive": False}]
+
+    def test_preflight_py_finds_the_install_root_three_folders_up(self):
+        # python/scripts/setup/preflight.py since 2026-12-20 (it was at the root)
+        assert _preflight().ROOT == ROOT
+
     def test_preflight_py_is_ascii_safe_and_lf(self):
-        raw = (ROOT / "preflight.py").read_bytes()
+        raw = (ROOT / "python" / "scripts" / "setup" / "preflight.py").read_bytes()
         assert b"\r\n" not in raw
         raw.decode("utf-8")
 

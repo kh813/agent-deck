@@ -776,7 +776,7 @@ def _prompt(msg):
     """input() that degrades to an empty answer when running non-interactively.
 
     setup_config() can run non-interactively (invoked by agent-deck's
-    pre_launch_command via preflight.sh/.bat, with no real user attached),
+    pre_launch_command via agent-deck.sh / preflight.ps1, with no real user attached),
     where a bare input() would either raise EOFError or, confirmed for real
     on Windows, block forever (Tauri's pre_launch_command there apparently
     leaves stdin in a state where sys.stdin.isatty() is NOT a reliable
@@ -786,7 +786,7 @@ def _prompt(msg):
     runs interactively), so degrading to an empty answer is safe here.
 
     The one deterministic signal is AGENT_DECK_NONINTERACTIVE, which
-    preflight.sh/.bat export before calling `setup.py config` -- this
+    preflight.py exports before calling `setup.py config` -- this
     doesn't depend on guessing how any given platform/shell wires up
     stdin for a spawned child process. isatty()/EOFError remain as a
     fallback for other invocation contexts (e.g. running this file
@@ -837,7 +837,7 @@ def setup_config():
     # Deliberately no email prompt here: real Google account selection
     # always happens at actual auth time (agy's own sign-in, or the Drive/
     # Calendar OAuth flow's account picker) regardless of this config
-    # value, and preflight.sh/.bat always run this non-interactively
+    # value, and the pre-launch checks (preflight.py) always run this non-interactively
     # (AGENT_DECK_NONINTERACTIVE=1) -- _prompt() returns "" immediately, so
     # a prompt here could never actually resolve and would just reprint on
     # every single launch forever. [user] email in config.toml is still

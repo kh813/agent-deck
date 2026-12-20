@@ -42,7 +42,7 @@ pub struct AppConfig {
     pub pre_launch_required: bool,
     // OS-specific overrides for pre_launch_command/pre_launch_args, for
     // projects whose pre-launch check differs by platform (e.g. `bash
-    // preflight.sh` vs `cmd /c preflight.bat`). Mirrors the macos/windows
+    // agent-deck.sh` vs `powershell -File ...\preflight.ps1`). Mirrors the macos/windows
     // split already used for install/update commands in agent.rs. Resolved
     // into the flat pre_launch_command/pre_launch_args fields above by
     // get_app_config, so callers (Rust and frontend alike) only ever see the
@@ -89,7 +89,31 @@ fn resolve_pre_launch_override(mut config: AppConfig) -> AppConfig {
         config.pre_launch_command = Some(cmd.command);
         config.pre_launch_args = cmd.args;
     }
+    config.pre_launch_args =
+        config.pre_launch_args.into_iter().flat_map(|a| map_retired_preflight_arg(&a, is_windows)).collect();
     config
+}
+
+/// 2026-12-20: the install root's preflight.sh/.bat became agent-deck.sh/.bat
+/// and preflight.py/.ps1 moved into python/scripts/setup/; root_files.rs
+/// deletes the old files. An org's config/agent_config.json written before
+/// that may still name them (`cmd /c preflight.bat`, `-File preflight.ps1`):
+/// such an argument is pointed at the new file instead, so it keeps working.
+/// Only a bare root-relative name (optionally `./` or `.\`) is mapped.
+/// preflight.bat becomes `agent-deck.bat --checks`: with no arguments
+/// agent-deck.bat starts agent-deck.exe (for a double-click), which here
+/// would open a second app instead of running the checks.
+fn map_retired_preflight_arg(arg: &str, is_windows: bool) -> Vec<String> {
+    let bare = arg.strip_prefix("./").or_else(|| arg.strip_prefix(".\\")).unwrap_or(arg);
+    let sep = if is_windows { "\\" } else { "/" };
+    let moved = |name: &str| ["python", "scripts", "setup", name].join(sep);
+    match bare.to_ascii_lowercase().as_str() {
+        "preflight.sh" => vec!["agent-deck.sh".to_string()],
+        "preflight.bat" => vec!["agent-deck.bat".to_string(), "--checks".to_string()],
+        "preflight.ps1" => vec![moved("preflight.ps1")],
+        "preflight.py" => vec![moved("preflight.py")],
+        _ => vec![arg.to_string()],
+    }
 }
 
 fn get_exe_dir() -> Option<PathBuf> {
@@ -250,12 +274,13 @@ mod tests {
         let config: AppConfig = serde_json::from_str(raw).unwrap();
         let resolved = resolve_pre_launch_override(config);
 
+        // (the retired preflight.* names map to their 2026-12-20 replacements)
         if cfg!(target_os = "windows") {
             assert_eq!(resolved.pre_launch_command, Some("cmd".to_string()));
-            assert_eq!(resolved.pre_launch_args, vec!["/c".to_string(), "preflight.bat".to_string()]);
+            assert_eq!(resolved.pre_launch_args, vec!["/c".to_string(), "agent-deck.bat".to_string(), "--checks".to_string()]);
         } else {
             assert_eq!(resolved.pre_launch_command, Some("bash".to_string()));
-            assert_eq!(resolved.pre_launch_args, vec!["preflight.sh".to_string()]);
+            assert_eq!(resolved.pre_launch_args, vec!["agent-deck.sh".to_string()]);
         }
     }
 
@@ -269,13 +294,43 @@ mod tests {
                 "font_size": 13,
                 "engines": [],
                 "pre_launch_command": "python3",
-                "pre_launch_args": ["preflight.py"]
+                "pre_launch_args": ["check.py", "--quick"]
             }"#,
         )
         .unwrap();
         let resolved = resolve_pre_launch_override(config);
         assert_eq!(resolved.pre_launch_command, Some("python3".to_string()));
-        assert_eq!(resolved.pre_launch_args, vec!["preflight.py".to_string()]);
+        assert_eq!(resolved.pre_launch_args, vec!["check.py".to_string(), "--quick".to_string()]);
+    }
+
+    #[test]
+    fn retired_preflight_names_map_to_their_replacements() {
+        let m = |a: &str, win: bool| map_retired_preflight_arg(a, win).join(" ");
+        assert_eq!(m("preflight.sh", false), "agent-deck.sh");
+        assert_eq!(m("./preflight.sh", false), "agent-deck.sh");
+        // not a bare agent-deck.bat: with no arguments that starts the app
+        assert_eq!(m("preflight.bat", true), "agent-deck.bat --checks");
+        assert_eq!(m(".\\Preflight.BAT", true), "agent-deck.bat --checks");
+        assert_eq!(m("preflight.ps1", true), "python\\scripts\\setup\\preflight.ps1");
+        assert_eq!(m("preflight.py", false), "python/scripts/setup/preflight.py");
+        // anything else is left as is
+        for keep in ["-File", "/c", "agent-deck.sh", "other/preflight.sh", "python\\scripts\\setup\\preflight.ps1"] {
+            assert_eq!(m(keep, true), keep);
+            assert_eq!(m(keep, false), keep);
+        }
+    }
+
+    #[test]
+    fn shipped_config_runs_scripts_that_exist() {
+        // agent_config.json names files by path relative to the repo/install root.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let raw: serde_json::Value = serde_json::from_str(include_str!("../../agent_config.json")).unwrap();
+        let mac = raw["pre_launch_macos"]["args"][0].as_str().unwrap();
+        assert_eq!(mac, "agent-deck.sh");
+        assert!(root.join(mac).is_file());
+        let win = raw["pre_launch_windows"]["args"].as_array().unwrap().last().unwrap().as_str().unwrap();
+        assert_eq!(win, "python\\scripts\\setup\\preflight.ps1");
+        assert!(root.join(win.replace('\\', "/")).is_file());
     }
 
     fn uuid_like_timestamp() -> u128 {

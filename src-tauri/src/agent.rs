@@ -594,7 +594,7 @@ pub struct PreLaunchOutputPayload {
 // xterm.js instance, which — like any real terminal — only resets the
 // cursor column on "\r"; a bare "\n" just moves down a row, producing a
 // diagonal/staircase misalignment across multi-line output (observed with
-// preflight.sh's Japanese-language setup prompts). Insert the missing "\r"
+// agent-deck.sh's Japanese-language setup prompts). Insert the missing "\r"
 // ourselves. `last_was_cr` carries state across chunk boundaries so a "\r"
 // that ends one 1024-byte read and the "\n" that begins the next aren't
 // double-translated into "\r\r\n".
@@ -631,7 +631,7 @@ pub async fn start_pre_launch_command<R: tauri::Runtime>(
     // Security (5.7.4): preflight operates on the agent-deck install itself,
     // never on an arbitrary tab's working directory. Always load the command
     // from the trusted install config and run it in the install root so an
-    // external folder containing preflight.sh/.bat can never be executed.
+    // external folder containing agent-deck.sh/.bat can never be executed.
     let cfg = crate::config::get_app_config(None);
     let command = cfg
         .pre_launch_command
@@ -659,7 +659,7 @@ pub fn start_pre_launch_command_internal<R: tauri::Runtime>(
     // project root rather than leaving the child's cwd unset, which would
     // default to wherever the OS happened to launch this app from (e.g. "/"
     // on macOS for a double-clicked .app) — not the project root where a
-    // relative pre_launch_args script (like "preflight.sh") actually lives.
+    // relative pre_launch_args script (like "agent-deck.sh") actually lives.
     // Without this, a project bundling this app whose user never explicitly
     // picked a working directory would see "No such file or directory".
     if cwd.is_empty() {
@@ -1039,7 +1039,7 @@ mod tests {
     // Regression test for the "column staircase" bug (2026-07-15): piped
     // child stdout carries bare "\n" with no kernel tty layer to add the "\r"
     // xterm.js needs to reset the cursor column, so multi-line output (e.g.
-    // preflight.sh's setup prompts) rendered progressively further right on
+    // agent-deck.sh's setup prompts) rendered progressively further right on
     // each line instead of starting at column 0.
     #[test]
     fn test_normalize_lf_to_crlf_inserts_missing_cr() {

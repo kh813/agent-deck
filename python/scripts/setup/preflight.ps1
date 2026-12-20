@@ -2,9 +2,13 @@
 # session starts (agent_config.json's pre_launch_windows), and it is the
 # Windows way into the CLI mode:
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File preflight.ps1          the checks
-#   powershell -NoProfile -ExecutionPolicy Bypass -File preflight.ps1 --cli    the checks, then the CLI
-#   preflight.bat [--cli ...]     the same, from cmd.exe or PowerShell (it runs the line above)
+#   powershell -NoProfile -ExecutionPolicy Bypass -File python\scripts\setup\preflight.ps1          the checks
+#   powershell -NoProfile -ExecutionPolicy Bypass -File python\scripts\setup\preflight.ps1 --cli    the checks, then the CLI
+#   agent-deck.bat --checks | --cli ...   the same, from cmd.exe or PowerShell (it runs the line above;
+#                                         with no arguments it starts agent-deck.exe instead)
+#
+# It lives in python\scripts\setup\ (2026-12-20; it was preflight.ps1 at the
+# install root), so the install root is three folders up.
 #
 # All the real work (config, skill rebuild) and the CLI mode live in
 # preflight.py, the same code on Windows and macOS. This file only makes sure
@@ -21,7 +25,7 @@
 # always started with `-ExecutionPolicy Bypass` (for this one process only;
 # the machine's policy is unchanged; same as setup.bat's build-skills.ps1).
 # Don't run it as `.\preflight.ps1` from a PowerShell prompt: use
-# preflight.bat. A policy set by Group Policy (AllSigned/RemoteSigned/
+# agent-deck.bat. A policy set by Group Policy (AllSigned/RemoteSigned/
 # Restricted for MachinePolicy or UserPolicy) overrides -ExecutionPolicy, and
 # then IT has to allow it (docs/admin_guide.md, "CLI mode").
 #
@@ -33,7 +37,8 @@
 # needs the real console.
 
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$root = [IO.Path]::GetFullPath((Join-Path $here '..\..\..'))
 Set-Location -LiteralPath $root
 
 # The arguments as given. Taken from the raw command line rather than $args,
@@ -128,7 +133,7 @@ if ($null -eq $py) {
     exit 1
 }
 
-& $py (Join-Path $root 'preflight.py') @passArgs
+& $py (Join-Path $here 'preflight.py') @passArgs
 $code = $LASTEXITCODE
 if ($null -eq $code) { $code = 1 }
 Restore-Console

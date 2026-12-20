@@ -15,8 +15,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-PS1 = ROOT / "preflight.ps1"
-BAT = ROOT / "preflight.bat"
+PS1 = ROOT / "python" / "scripts" / "setup" / "preflight.ps1"
+BAT = ROOT / "agent-deck.bat"
+PS1_REL = "python\\scripts\\setup\\preflight.ps1"  # as agent_config.json names it
 
 BYPASS = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
 
@@ -29,7 +30,7 @@ def test_ps1_is_ascii_crlf_and_pinned():
     assert b"\r\n" in data
     assert not any(b == 0x0A and (i == 0 or data[i - 1] != 0x0D) for i, b in enumerate(data)), "bare LF"
     attrs = (ROOT / ".gitattributes").read_text(encoding="utf-8")
-    assert "preflight.ps1 text eol=crlf" in attrs
+    assert "python/scripts/setup/preflight.ps1 text eol=crlf" in attrs
 
 
 def test_ps1_switches_the_console_to_utf8_and_back():
@@ -55,22 +56,51 @@ def test_the_app_runs_ps1_with_execution_policy_bypass():
     cfg = json.loads((ROOT / "agent_config.json").read_text(encoding="utf-8"))
     win = cfg["pre_launch_windows"]
     assert win["command"] == "powershell"
-    assert win["args"] == BYPASS + ["preflight.ps1"]
+    assert win["args"] == BYPASS + [PS1_REL]
 
 
 def test_bat_is_a_shim_for_ps1():
     src = BAT.read_bytes().decode("ascii")
-    assert '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0preflight.ps1" %*' in src
+    assert '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0' + PS1_REL + '" %*' in src
     assert "exit /b %errorlevel%" in src
     assert "venv" not in src, "the work is in preflight.ps1 now"
 
 
-def test_release_zip_and_guards_include_ps1():
+def test_bat_with_no_arguments_starts_the_app_instead():
+    # Explorer hides extensions by default, so agent-deck.bat also shows up as
+    # "agent-deck": a double-click on it should do what the .exe does.
+    lines = [ln.strip() for ln in BAT.read_bytes().decode("ascii").splitlines()]
+    code = [ln for ln in lines if ln and not ln.lower().startswith("rem")]
+    assert code[1] == 'if "%~1"=="" goto :app', "the no-argument check must come before PowerShell"
+    app = code[code.index(":app"):]
+    assert 'start "" "%~dp0agent-deck.exe"' in app
+    assert app[app.index('start "" "%~dp0agent-deck.exe"') + 1] == "exit /b 0"
+
+
+def test_the_app_never_runs_the_bat():
+    # With no arguments it would start a second app, not the checks.
+    cfg = json.loads((ROOT / "agent_config.json").read_text(encoding="utf-8"))
+    assert "agent-deck.bat" not in json.dumps(cfg)
+
+
+def test_release_zips_ship_only_agent_deck_scripts_at_the_root():
+    # 2026-12-20: agent-deck.sh/.bat at the root; preflight.py/.ps1 ride
+    # along inside python/ (python/scripts/setup/).
     wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    zip_line = next(ln for ln in wf.splitlines() if "Compress-Archive" in ln)
-    assert "preflight.ps1" in zip_line
-    assert "preflight.ps1" in (ROOT / "python" / "config" / "claude" / "settings.json").read_text(encoding="utf-8")
-    assert "ps1" in (ROOT / "python" / "scripts" / "hooks" / "agent_deck_guard.py").read_text(encoding="utf-8")
+    win_zip = next(ln for ln in wf.splitlines() if "Compress-Archive" in ln)
+    mac_zip = next(ln for ln in wf.splitlines() if ln.strip().startswith("zip -r agent-deck-mac.zip"))
+    assert ",agent-deck.bat," in win_zip and ",python," in win_zip
+    assert " agent-deck.sh " in mac_zip and " python " in mac_zip
+    assert "preflight" not in win_zip and "preflight" not in mac_zip
+
+
+def test_guards_protect_the_scripts():
+    settings = (ROOT / "python" / "config" / "claude" / "settings.json").read_text(encoding="utf-8")
+    assert "Edit(${PROJECT_ROOT_RULE}/agent-deck.bat)" in settings
+    assert "Edit(${PROJECT_ROOT_RULE}/agent-deck.sh)" in settings
+    assert "Edit(${PROJECT_ROOT_RULE}/python/**)" in settings  # preflight.py/.ps1
+    guard = (ROOT / "python" / "scripts" / "hooks" / "agent_deck_guard.py").read_text(encoding="utf-8")
+    assert r"agent-deck\.(?:sh|bat)" in guard
 
 
 # ── real runs (Windows) ─────────────────────────────────────────────────────
@@ -94,11 +124,12 @@ def main(args):
 
 
 def _tree(tmp_path: Path, setup_exit: int = 0) -> Path:
-    for name in ("preflight.ps1", "preflight.bat", "preflight.py"):
-        shutil.copy(ROOT / name, tmp_path / name)
-    shutil.copytree(ROOT / "messages", tmp_path / "messages")
     setup = tmp_path / "python" / "scripts" / "setup"
     setup.mkdir(parents=True)
+    for name in ("preflight.ps1", "preflight.py"):
+        shutil.copy(PS1.parent / name, setup / name)
+    shutil.copy(BAT, tmp_path / "agent-deck.bat")
+    shutil.copytree(ROOT / "messages", tmp_path / "messages")
     (setup / "setup.py").write_text(STUB_SETUP_PY, encoding="utf-8")
     venv_cmd = f'"{sys.executable}" -m venv --without-pip "%~dp0..\\..\\..\\venv"' if setup_exit == 0 else "rem"
     (setup / "setup.bat").write_bytes(
@@ -117,7 +148,7 @@ def _env():
 
 
 def _ps1(tree: Path, *args):
-    return subprocess.run(["powershell", *BYPASS, str(tree / "preflight.ps1"), *args], cwd=tree,
+    return subprocess.run(["powershell", *BYPASS, PS1_REL, *args], cwd=tree,
                           env=_env(), capture_output=True, stdin=subprocess.DEVNULL, timeout=600)
 
 
@@ -158,12 +189,43 @@ def test_setup_failure_prints_the_message_in_utf8(tmp_path):
 
 
 @windows_only
+def test_bat_checks_runs_the_checks_only(tmp_path):
+    tree = _tree(tmp_path)
+    r = subprocess.run(["cmd", "/d", "/c", str(tree / "agent-deck.bat"), "--checks"], cwd=tree, env=_env(),
+                       capture_output=True, stdin=subprocess.DEVNULL, timeout=600)
+    assert r.returncode == 0, (r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"))
+    assert _calls(tree)[:3] == ["setup.bat ran", "config", "skills rebuild"], _calls(tree)
+    assert not (tree / "cli_args.json").exists()
+
+
+@windows_only
+def test_bat_without_arguments_starts_the_exe_and_not_the_checks(tmp_path):
+    tree = _tree(tmp_path)
+    # Any program will do as the stand-in app; it must just be started.
+    shutil.copy(Path(os.environ["SystemRoot"]) / "System32" / "hostname.exe", tree / "agent-deck.exe")
+    r = subprocess.run(["cmd", "/d", "/c", str(tree / "agent-deck.bat")], cwd=tree, env=_env(),
+                       capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    assert r.returncode == 0, r.stdout.decode("utf-8", "replace")
+    assert _calls(tree) == [], "no pre-launch checks without arguments"
+
+
+@windows_only
+def test_bat_without_arguments_or_exe_explains_and_fails(tmp_path):
+    tree = _tree(tmp_path)
+    r = subprocess.run(["cmd", "/d", "/c", str(tree / "agent-deck.bat")], cwd=tree, env=_env(),
+                       capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    assert r.returncode == 1
+    assert "agent-deck.bat --cli" in r.stdout.decode("utf-8", "replace")
+    assert _calls(tree) == []
+
+
+@windows_only
 @pytest.mark.parametrize("via_bat", [False, True])
 def test_cli_args_reach_preflight_py_unchanged(tmp_path, via_bat):
     tree = _tree(tmp_path)
     args = ["--cli", "--skip-preflight", "start", "--engine", "claude", "--", "-x", "a b"]
     if via_bat:
-        r = subprocess.run(["cmd", "/d", "/c", str(tree / "preflight.bat"), *args], cwd=tree, env=_env(),
+        r = subprocess.run(["cmd", "/d", "/c", str(tree / "agent-deck.bat"), *args], cwd=tree, env=_env(),
                            capture_output=True, stdin=subprocess.DEVNULL, timeout=600)
     else:
         r = _ps1(tree, *args)

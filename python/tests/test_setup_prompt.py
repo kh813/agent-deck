@@ -83,10 +83,10 @@ class TestPromptNonInteractive:
 
 class TestPreflightSetsNonInteractiveEnvVar:
     def test_preflight_py_sets_it(self):
-        """preflight.sh/.bat hand over to preflight.py (shared by both OSes),
+        """agent-deck.sh/.bat hand over to preflight.py (shared by both OSes),
         which sets it for every setup.py it runs -- except in the CLI mode
         with a person at the terminal."""
-        src = (ROOT / "preflight.py").read_text(encoding="utf-8")
+        src = (ROOT / "python" / "scripts" / "setup" / "preflight.py").read_text(encoding="utf-8")
         assert 'os.environ["AGENT_DECK_NONINTERACTIVE"] = "1"' in src, (
             "preflight.py no longer sets AGENT_DECK_NONINTERACTIVE -- "
             "setup.py's _prompt() would fall back to isatty(), which was "
@@ -95,7 +95,7 @@ class TestPreflightSetsNonInteractiveEnvVar:
 
     def test_preflight_py_checks_are_noninteractive_for_the_app(self, monkeypatch, tmp_path):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("preflight_mod", ROOT / "preflight.py")
+        spec = importlib.util.spec_from_file_location("preflight_mod", ROOT / "python" / "scripts" / "setup" / "preflight.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         seen = {}
@@ -116,7 +116,7 @@ class TestPreflightSetsNonInteractiveEnvVar:
 
     def test_preflight_ps1_sets_it(self):
         # setup.bat (first run) is started by preflight.ps1, before Python exists.
-        src = (ROOT / "preflight.ps1").read_bytes().decode("ascii")
+        src = (ROOT / "python" / "scripts" / "setup" / "preflight.ps1").read_bytes().decode("ascii")
         assert "$env:AGENT_DECK_NONINTERACTIVE = '1'" in src, (
             "preflight.ps1 no longer sets AGENT_DECK_NONINTERACTIVE -- "
             "setup.py's _prompt() would fall back to isatty(), which was "

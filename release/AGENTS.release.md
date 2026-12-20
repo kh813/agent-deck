@@ -1,6 +1,6 @@
 ## Startup
 
-Setup is handled automatically by `preflight.sh`/`preflight.bat` **before** the agent session starts (Antigravity CLI `agy` or Claude Code `claude`, whichever engine is selected in agent-deck). By the time this session begins, setup is already complete. Do not run any startup check commands — proceed directly with the user's request.
+Setup is handled automatically by agent-deck's pre-launch checks (`python/scripts/setup/preflight.py`) **before** the agent session starts (Antigravity CLI `agy` or Claude Code `claude`, whichever engine is selected in agent-deck). By the time this session begins, setup is already complete. Do not run any startup check commands — proceed directly with the user's request.
 
 ---
 

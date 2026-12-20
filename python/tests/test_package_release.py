@@ -41,7 +41,7 @@ def _make_mac_zip(zip_path: Path) -> None:
         zf.writestr("python/skills/translator/SKILL.md", "---\nname: translator\n---\n")
         zf.writestr("config/config.toml.template", "[oauth]\n")
         zf.writestr("agent_config.json", "{}")
-        zf.writestr("preflight.sh", "#!/bin/bash\necho ok\n")
+        zf.writestr("agent-deck.sh", "#!/bin/bash\necho ok\n")
         zf.writestr("messages/no_python.txt", "no python")
         # Public, secret-free, git-tracked -- release.yml bakes these into
         # the public ZIP directly (see docs/admin_guide.md §15); this
@@ -57,7 +57,7 @@ def _make_win_zip(zip_path: Path) -> None:
         zf.writestr("python/skills/translator/SKILL.md", "---\nname: translator\n---\n")
         zf.writestr("config/config.toml.template", "[oauth]\n")
         zf.writestr("agent_config.json", "{}")
-        zf.writestr("preflight.bat", "@echo off\r\necho ok\r\n")
+        zf.writestr("agent-deck.bat", "@echo off\r\necho ok\r\n")
         zf.writestr("messages/no_python.txt", "no python")
         zf.writestr("AGENTS.md", "## Startup\n...\n")
         zf.writestr("CLAUDE.md", "@AGENTS.md\n")
@@ -99,8 +99,8 @@ class TestBuildPackage:
         assert "agent-deck.app/Contents/MacOS/agent-deck" in names
         assert "agent-deck.exe" in names
         assert "python/skills/translator/SKILL.md" in names
-        assert "preflight.sh" in names
-        assert "preflight.bat" in names
+        assert "agent-deck.sh" in names
+        assert "agent-deck.bat" in names
         # AGENTS.md/CLAUDE.md ride through unchanged -- release.yml already
         # baked them into the public ZIP; this script merges no extra copy.
         assert "AGENTS.md" in names
