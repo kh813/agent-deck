@@ -156,9 +156,9 @@ _CSI = {
     "2~": "insert",
 }
 _WIN = {"H": "up", "P": "down", "K": "left", "M": "right", "G": "home", "O": "end",
-        "I": "pgup", "Q": "pgdn", "S": "delete", "R": "insert"}
+        "I": "pgup", "Q": "pgdn", "S": "delete", "R": "insert", "\x0f": "backtab"}
 _CTRL = {"\r": "enter", "\n": "enter", "\t": "tab", "\x7f": "backspace", "\x08": "backspace",
-         "\x03": "ctrl-c", "\x04": "ctrl-d", "\x15": "ctrl-u", "\x1b": "esc"}
+         "\x03": "ctrl-c", "\x04": "ctrl-d", "\x0f": "ctrl-o", "\x15": "ctrl-u", "\x1b": "esc"}
 
 
 class Terminal:
@@ -303,7 +303,11 @@ class Terminal:
                     j += 1
                 self._pending = seq[j + 1:]
                 return _parse_esc(seq[:j + 1])
-            # Alt+key: drop the Esc
+            # Alt+key (Esc then the key): "alt-<key>". It used to come back
+            # as "esc" (which closes most dialogs) followed by the key.
+            if seq[0].isprintable():
+                self._pending = seq[1:]
+                return "alt-" + seq[0].lower()
             return "esc"
         return _CTRL.get(c, c)
 

@@ -203,6 +203,9 @@ You can also use agent-deck in a terminal without its window. In the agent-deck 
 起動前処理のあとにメニューが開き、矢印キーと Enter で操作します。セッションの開始（エンジン・作業フォルダの選択）、スキルカタログ（カタログ・マイスキル・インストール済み）、agent-deck の更新ができます。スキルの作成・編集は、いつも使っているテキストエディタ（Mac は nano など、Windows はメモ帳）で SKILL.md を開いて行います。複数タブ・Web UI・画像の貼り付けは GUI 版だけの機能です。
 After the pre-launch checks a menu opens; use the arrow keys and Enter. You can start a session (choosing the engine and working folder), use the skill catalog (Catalog / My Skills / Installed) and update agent-deck. Skills are created and edited by opening SKILL.md in your text editor (nano etc. on Mac, Notepad on Windows). Tabs, the Web UI and image paste are GUI-only.
 
+作業フォルダは「作業フォルダ」→「フォルダを参照…」で開くダイアログから選べます。↑↓ で移動、Enter でフォルダの中へ、Backspace で一つ上へ移動し、表示中のフォルダを「このフォルダを選択」ボタン（Tab で移動）または Ctrl+O で選びます。上部の `..` `/` `~` `書類` `ダウンロード` へは Tab で移動して ←→ と Enter でジャンプできます。`/` を入力するか、フォルダをウィンドウにドラッグ＆ドロップすると、下の「フォルダ名」欄にパスが入ります。隠しファイルは Alt+H（Windows は `.`）で表示を切り替えます。
+To choose the working folder, open "Working folder" → "Browse for a folder…": ↑↓ to move, Enter to open a folder, Backspace to go up, then "Choose This Folder" (reach it with Tab) or Ctrl+O to pick the folder shown. Tab also reaches the `..` `/` `~` `Docs` `Downloads` jumps (←→, Enter). Typing `/`, or dragging a folder into the window, fills the "Folder name" field. Alt+H (`.` on Windows) shows hidden files.
+
 ---
 
 ## 3. スキルの使い方 / How to Use Skills

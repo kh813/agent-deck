@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python" / "scripts"))
 
 from cli import app as cli_app  # noqa: E402
-from cli import catalog, engines, term, widgets  # noqa: E402
+from cli import catalog, engines, folder_dialog, term, widgets  # noqa: E402
 from cli.text import TEXT, detect_lang, pick_lang, t  # noqa: E402
 
 
@@ -558,7 +558,8 @@ class TestFolderChoice:
         monkeypatch.setattr(cli_app, "save_state", lambda s, path=None: None)
         typed = str(target) if sys.platform == "win32" else str(target).replace(" ", "\\ ").replace("(", "\\(") \
             .replace(")", "\\)").replace("&", "\\&") + " "
-        app = self._app(["end", "enter", *typed, "enter"], str(base), {"cwd": str(base)})
+        # "Browse…" -> the folder dialog -> Tab Tab to its folder-name field
+        app = self._app(["end", "enter", "tab", "tab", *typed, "enter"], str(base), {"cwd": str(base)})
         app.pick_folder(widgets.blank)
         assert app.state["cwd"] == str(target.resolve())
         assert app.folder() == str(target.resolve())
@@ -574,7 +575,8 @@ class TestFolderChoice:
     def test_a_missing_folder_says_so_and_keeps_the_choice(self, folders, monkeypatch):
         base, target = folders
         monkeypatch.setattr(cli_app, "save_state", lambda s, path=None: None)
-        app = self._app(["end", "enter", *"/no/such/folder", "enter", "enter"], str(base), {"cwd": str(target)})
+        app = self._app(["end", "enter", "tab", "tab", *"/no/such/folder", "enter", "esc"], str(base),
+                        {"cwd": str(target)})
         app.pick_folder(widgets.blank)
         assert app.state["cwd"] == str(target)
         assert "/no/such/folder" in app.term.frames[-1].replace("\n", "")
@@ -628,3 +630,163 @@ class TestFolderChoice:
         caller, cwd = (tree / "seen.txt").read_text(encoding="utf-8").split("|")
         assert Path(caller).resolve() == elsewhere.resolve()
         assert Path(cwd).resolve() == tree.resolve()
+
+
+
+# ── The folder dialog (modelled on zee's "Open Folder") ──────────────────────
+
+class TestFolderDialog:
+    @pytest.fixture
+    def tree(self, tmp_path):
+        root = tmp_path / "t"
+        for d in ("", "alpha", "beta", "Bravo", "プロジェクト", ".secret", "alpha/inner"):
+            (root / d).mkdir()
+        (root / "zfile.txt").write_text("x" * 2048, encoding="utf-8")
+        (root / ".dotfile").write_text("", encoding="utf-8")
+        return root
+
+    def names(self, b):
+        return [e.name for e in b.entries]
+
+    def test_lists_parent_then_folders_then_files_without_hidden(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        assert self.names(b) == ["..", "alpha", "beta", "Bravo", "プロジェクト", "zfile.txt"]
+        assert [e.is_dir for e in b.entries] == [True, True, True, True, True, False]
+        b.key("alt-h")
+        assert ".secret" in self.names(b) and ".dotfile" in self.names(b)
+        b.key(".")
+        assert ".secret" not in self.names(b)
+
+    def test_enter_opens_and_backspace_goes_up_to_where_we_were(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        b.key("down")  # alpha
+        b.key("enter")
+        assert b.cwd == tree.resolve() / "alpha"
+        assert self.names(b) == ["..", "inner"]
+        b.key("backspace")
+        assert b.cwd == tree.resolve()
+        assert b.entries[b.index].name == "alpha", "the folder we came from stays selected"
+        b.key("home")
+        b.key("enter")  # ..
+        assert b.cwd == tree.resolve().parent
+
+    def test_enter_on_a_file_does_nothing(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        b.key("end")
+        assert b.entries[b.index].name == "zfile.txt"
+        assert b.key("enter") is None and b.cwd == tree.resolve()
+
+    def test_typeahead(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        b.key("b")
+        assert b.entries[b.index].name == "beta"
+        b.key("b")  # the same letter again: the next match
+        assert b.entries[b.index].name == "Bravo"
+        b._typed = ("", 0.0)
+        b.key("プ")  # what an IME sends
+        assert b.entries[b.index].name == "プロジェクト"
+        b._typed = ("", 0.0)
+        b.key("a"); b.key("l")  # several letters: a prefix
+        assert b.entries[b.index].name == "alpha"
+
+    def test_choosing_the_folder_shown(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        b.key("down")
+        b.key("enter")
+        assert b.key("ctrl-o") == ("done", str(tree.resolve() / "alpha"))
+        b2 = folder_dialog.FolderBrowser(tree)
+        for _ in range(3):
+            b2.key("tab")
+        assert b2.focus == "button"
+        assert b2.key("enter") == ("done", str(tree.resolve()))
+        assert folder_dialog.FolderBrowser(tree).key("esc") == ("cancel", None)
+
+    def test_tab_cycles_and_backtab_reverses(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        seen = [b.focus]
+        for _ in range(4):
+            b.key("tab")
+            seen.append(b.focus)
+        assert seen == ["list", "nav", "input", "button", "list"]
+        b.key("backtab")
+        assert b.focus == "button"
+
+    def test_quick_jumps(self, tree, monkeypatch):
+        home = tree / "alpha"
+        (home / "Documents").mkdir()
+        monkeypatch.setattr(folder_dialog.Path, "home", classmethod(lambda cls: home))
+        b = folder_dialog.FolderBrowser(tree / "beta")
+        b.key("tab")
+        assert b.focus == "nav"
+        b.key("right"); b.key("right")  # ~
+        b.key("enter")
+        assert b.cwd == home.resolve()
+        b.key("right")  # Docs
+        b.key("enter")
+        assert b.cwd == (home / "Documents").resolve()
+        b.key("right")  # Downloads: missing -> an error, stays put
+        b.key("enter")
+        assert b.cwd == (home / "Documents").resolve() and b.error
+        b.key("left"); b.key("left"); b.key("left")  # /
+        b.key("enter")
+        assert b.cwd == Path(tree.anchor).resolve()
+
+    def test_typed_relative_path_in_the_name_field(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        b.key("tab"); b.key("tab")
+        for c in "alpha/inner":
+            b.key(c)
+        assert b.key("enter") == ("done", str((tree / "alpha" / "inner").resolve()))
+
+    def test_empty_name_field_chooses_the_folder_shown(self, tree):
+        b = folder_dialog.FolderBrowser(tree)
+        b.key("tab"); b.key("tab")
+        assert b.key("enter") == ("done", str(tree.resolve()))
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX drag-and-drop escapes")
+    def test_a_folder_dropped_on_the_list_goes_to_the_name_field(self, tree):
+        b = folder_dialog.FolderBrowser(tree / "beta")
+        dropped = str(tree / "プロジェクト").replace(" ", "\\ ") + " "
+        for c in dropped:
+            b.key(c)
+        assert b.focus == "input"
+        assert b.key("enter") == ("done", str((tree / "プロジェクト").resolve()))
+
+    def test_unreadable_start_falls_back_home(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(folder_dialog.Path, "home", classmethod(lambda cls: tmp_path))
+        b = folder_dialog.FolderBrowser(tmp_path / "missing")
+        assert b.cwd == tmp_path.resolve()
+
+    def test_drawn_dialog_fits_and_shows_its_parts(self, tree):
+        ft = FakeTerm(["down", "esc"], size=(100, 28))
+        assert folder_dialog.choose_folder(ft, widgets.blank, "ja", str(tree)) is None
+        frame = ft.frames[-1]
+        lines = [l for l in frame.splitlines() if "│" in l]
+        assert len({term.width(l.rstrip()) for l in lines}) == 1, "every box row is the same width"
+        path_row, rest = lines[0], "\n".join(lines[1:])
+        assert "…" not in rest, "no column clipped"
+        # a long path keeps its end (where you are), not its start
+        assert path_row.split("│")[1].strip().endswith(str(tree.resolve())[-20:])
+        for part in ("隠しファイルを表示", " 書類 ", "ダウンロード", "名前", "サイズ", "更新日時",
+                     "alpha/", "zfile.txt", "2.0 KB", "フォルダ名:", "[ このフォルダを選択 ]", "Ctrl+O"):
+            assert part in frame, part
+
+    def test_human_size(self):
+        assert folder_dialog.human_size(0) == "0 B"
+        assert folder_dialog.human_size(2048) == "2.0 KB"
+        assert folder_dialog.human_size(5 * 1024 ** 3) == "5.0 GB"
+
+
+class TestTermKeys:
+    def _term(self, data):
+        t = term.Terminal()
+        t._pending = data
+        return t
+
+    def test_alt_letter_is_not_esc(self):
+        t = self._term("\x1bhx")
+        assert t.read_key(0) == "alt-h"
+        assert t.read_key(0) == "x"
+
+    def test_ctrl_o(self):
+        assert self._term("\x0f").read_key(0) == "ctrl-o"

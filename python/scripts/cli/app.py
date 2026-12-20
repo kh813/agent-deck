@@ -26,12 +26,11 @@ paste, themes and fonts.
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 from pathlib import Path
 
-from . import catalog, engines, widgets
+from . import catalog, engines, folder_dialog, widgets
 from .engines import PROJECT_ROOT
 from .term import Terminal, fit, wrap
 from .text import detect_lang, t
@@ -39,6 +38,7 @@ from .text import detect_lang, t
 STATE_FILE = PROJECT_ROOT / "tmp" / "cli-state.json"
 MAX_FOLDERS = 5
 IS_WINDOWS = sys.platform == "win32"
+parse_folder_input = folder_dialog.parse_folder_input
 
 
 def caller_cwd() -> str:
@@ -49,36 +49,6 @@ def caller_cwd() -> str:
     f = os.environ.pop("AGENT_DECK_CALLER_CWD", "")
     return f if f and Path(f).is_dir() else os.getcwd()
 
-
-def parse_folder_input(typed: str, base: str, is_windows: bool = IS_WINDOWS):
-    """The folder a typed / pasted / dragged-in path names, resolved and
-    absolute; None if there is no such folder. A relative path is taken
-    from base (the folder the CLI was started from).
-
-    Dragging a folder from Finder into Terminal inserts its path with
-    shell escapes (`/Users/me/My\\ Folder `), and other terminals quote it
-    (`'/Users/me/My Folder'`): both are undone on macOS/Linux. On Windows a
-    dropped path may be in double quotes; backslashes are separators there."""
-    s = (typed or "").strip()
-    if not s:
-        return None
-    candidates = [s]
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
-        candidates.append(s[1:-1])
-    if not is_windows:
-        try:
-            parts = shlex.split(s)
-        except ValueError:
-            parts = []
-        if len(parts) == 1:
-            candidates.append(parts[0])
-    for c in candidates:
-        p = Path(os.path.expanduser(c))
-        if not p.is_absolute():
-            p = Path(base) / p
-        if p.is_dir():
-            return str(p.resolve())
-    return None
 
 # ── Remembered choices ─────────────────────────────────────────────────────
 
@@ -280,15 +250,10 @@ class App:
             return
         f = options[idx][0]
         if f is None:
-            # The current choice is shown selected: typing, pasting or
-            # dropping a folder replaces it (it used to be appended to it).
-            typed = widgets.prompt(self.term, bg, self.T("pickFolder"), self.lang, initial=self.folder() or here,
-                                   note=self.T("folderPrompt"), replace_initial=True)
-            if not typed or not typed.strip():
-                return
-            f = parse_folder_input(typed, here)
-            if f is None:
-                widgets.message(self.term, bg, self.T("folderMissing", path=typed.strip()), self.lang, style="error")
+            # A folder dialog (like zee's "Open Folder"); a path can also be
+            # typed or dragged into its folder-name field.
+            f = folder_dialog.choose_folder(self.term, bg, self.lang, self.folder() or here)
+            if not f:
                 return
         if f:
             remember_folder(self.state, f)
