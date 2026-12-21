@@ -17,7 +17,9 @@ Commands for scripts and quick use:
   skills                                                the skill catalog screen
   engines                                               list engines
   catalog OP [ARGS...]                                  skills_catalog.py api OP, JSON out
-  update                                                check for / apply updates
+  update [--stable|--test]                              check for / apply updates
+                                                        (--stable, the default: latest stable
+                                                        release; --test: latest test release)
 Options: --lang ja|en
 
 Not in CLI mode (GUI only): several sessions in tabs, the Web UI, image
@@ -97,20 +99,34 @@ def org_release_ids(root: Path = PROJECT_ROOT) -> dict:
     return out
 
 
-def update_kind(ids: dict) -> str:
-    """Stable builds follow the org's production channel when there is one
-    (self_update.rs default_kind_for), else GitHub."""
-    if "org-prod" in ids:
-        return "org-prod"
+def update_kind(ids: dict, channel: str = "stable") -> str:
+    """Where to look for the stable or test release, as the app's
+    "Update to Latest..." / "Update to Test Release..." items do (menu.rs):
+    an org-managed install (any org release id set) uses only its own Drive
+    channels, never raw GitHub; a plain install uses GitHub's latest release
+    or, for test, its newest pre-release."""
     if ids:
-        return "none"
-    return "github"
+        kind = "org-test" if channel == "test" else "org-prod"
+        return kind if kind in ids else "none"
+    return "github-test" if channel == "test" else "github"
+
+
+def update_channels(ids: dict) -> list:
+    """The channels this install can update from: [(channel, kind)]."""
+    out = []
+    for ch in ("stable", "test"):
+        kind = update_kind(ids, ch)
+        if kind != "none":
+            out.append((ch, kind))
+    return out
 
 
 def update_args(kind: str, ids: dict, action: str) -> list:
     args = [action]
     if kind in ("org-prod", "org-test"):
         args += ["--drive-file-id", ids[kind]]
+    elif kind == "github-test":
+        args.append("--test")
     return args
 
 
@@ -313,14 +329,26 @@ class App:
             self.start_session(hint=self.T("aiPromptHint", prompt=prompt_text))
 
     # -- updates --
-    def update(self, bg):
+    def update(self, bg, channel=None):
+        """channel: "stable" / "test", or None to ask when both are available."""
         if is_dev_checkout():
             widgets.message(self.term, bg, self.T("updateDev"), self.lang, style="warn")
             return
         ids = org_release_ids()
-        kind = update_kind(ids)
+        if channel is None:
+            channels = update_channels(ids)
+            if len(channels) > 1:
+                idx = widgets.select(self.term, bg, self.T("updatePickChannel"),
+                                     [self.T("updateStable"), self.T("updateTest")], self.lang)
+                if idx is None:
+                    return
+                channel = channels[idx][0]
+            else:
+                channel = channels[0][0] if channels else "stable"
+        kind = update_kind(ids, channel)
         if kind == "none":
-            widgets.message(self.term, bg, self.T("updateNone"), self.lang)
+            key = "updateNoTest" if channel == "test" else "updateNone"
+            widgets.message(self.term, bg, self.T(key), self.lang)
             return
         script = PROJECT_ROOT / "python" / "scripts" / "setup" / "self_update.py"
         r = widgets.busy(self.term, bg, self.T("updateChecking", kind=kind) + "\n" + self.T("driveHint"),
@@ -379,7 +407,7 @@ USAGE = __doc__
 
 def parse_args(argv):
     """(command, options, rest). Unknown options are an error (None command)."""
-    opts = {"lang": None, "engine": None, "cwd": None}
+    opts = {"lang": None, "engine": None, "cwd": None, "channel": None}
     rest, cmd, i = [], None, 0
     while i < len(argv):
         a = argv[i]
@@ -388,6 +416,10 @@ def parse_args(argv):
             break
         if a in ("-h", "--help"):
             return "help", opts, []
+        if a in ("--stable", "--test"):
+            opts["channel"] = a[2:]
+            i += 1
+            continue
         if a in ("--lang", "--engine", "--cwd"):
             if i + 1 >= len(argv):
                 return None, opts, [a]
@@ -461,7 +493,7 @@ def main(argv=None) -> int:
 
     if cmd == "update":
         with app.term:
-            app.update(widgets.blank)
+            app.update(widgets.blank, opts["channel"] or "stable")
         return 0
 
     app.interactive("skills" if cmd == "skills" else "menu")

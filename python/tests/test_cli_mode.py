@@ -192,7 +192,7 @@ class TestEngines:
 
 class TestAppHelpers:
     def test_parse_args(self):
-        assert cli_app.parse_args([]) == ("menu", {"lang": None, "engine": None, "cwd": None}, [])
+        assert cli_app.parse_args([]) == ("menu", {"lang": None, "engine": None, "cwd": None, "channel": None}, [])
         cmd, opts, rest = cli_app.parse_args(["start", "--engine", "claude", "--cwd", "/tmp", "--", "-p", "hi"])
         assert (cmd, opts["engine"], opts["cwd"], rest) == ("start", "claude", "/tmp", ["-p", "hi"])
         assert cli_app.parse_args(["--help"])[0] == "help"
@@ -220,6 +220,29 @@ class TestAppHelpers:
         assert cli_app.update_kind(ids) == "org-prod"
         assert cli_app.update_args("org-prod", ids, "apply") == ["apply", "--drive-file-id", "P1"]
         assert cli_app.update_kind({"org-test": "T"}) == "none"
+
+    def test_update_test_channel(self):
+        # Plain install: GitHub's latest release, or its newest pre-release (--test).
+        assert cli_app.update_kind({}, "test") == "github-test"
+        assert cli_app.update_args("github-test", {}, "check") == ["check", "--test"]
+        assert cli_app.update_args("github", {}, "check") == ["check"]
+        assert cli_app.update_channels({}) == [("stable", "github"), ("test", "github-test")]
+        # Org-managed install: only its own Drive channels, never raw GitHub.
+        ids = {"org-prod": "P1", "org-test": "T1"}
+        assert cli_app.update_kind(ids, "stable") == "org-prod"
+        assert cli_app.update_kind(ids, "test") == "org-test"
+        assert cli_app.update_args("org-test", ids, "apply") == ["apply", "--drive-file-id", "T1"]
+        assert cli_app.update_channels(ids) == [("stable", "org-prod"), ("test", "org-test")]
+        assert cli_app.update_kind({"org-prod": "P1"}, "test") == "none"
+        assert cli_app.update_channels({"org-prod": "P1"}) == [("stable", "org-prod")]
+        assert cli_app.update_channels({"org-test": "T1"}) == [("test", "org-test")]
+
+    def test_update_channel_options(self):
+        assert cli_app.parse_args(["update"])[1]["channel"] is None
+        assert cli_app.parse_args(["update", "--test"])[1]["channel"] == "test"
+        assert cli_app.parse_args(["update", "--stable"])[1]["channel"] == "stable"
+        cmd, opts, rest = cli_app.parse_args(["--test", "update"])
+        assert (cmd, opts["channel"], rest) == ("update", "test", [])
 
     def test_never_updates_a_dev_checkout(self):
         assert cli_app.is_dev_checkout(ROOT)
