@@ -336,6 +336,8 @@ class App:
             print()
             try:
                 code, _ = engines.run_session(e, exe, Path(cwd), extra_args)
+                if code == 0:
+                    return  # a normal quit: straight back to the menu
                 print()
                 print(self.T("sessionEnded", code=code))
             except sessions.FolderInUse as err:

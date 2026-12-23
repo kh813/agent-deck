@@ -216,3 +216,21 @@ def test_the_menu_quits_after_a_successful_update_only(monkeypatch, code):
         assert e.value.code == 0
     else:
         app.update(None, "stable")
+
+
+@pytest.mark.parametrize("result, waits", [(0, False), (3, True), (OSError("x"), True),
+                                           (sessions.FolderInUse({"cwd": "/used", "source": "cli"}), True)])
+def test_only_a_normal_quit_returns_to_the_menu_without_enter(monkeypatch, result, waits):
+    app, _ = _menu_app(monkeypatch)
+    paused = []
+    monkeypatch.setattr(cli_app.widgets, "pause", lambda *a, **k: paused.append(1))
+    monkeypatch.setattr(cli_app.App, "engine_status", lambda self: [])
+    monkeypatch.setattr(cli_app.App, "chosen_engine", lambda self, status=None: ({"id": "x", "name": "X"}, "/bin/x"))
+
+    def run(*a, **k):
+        if isinstance(result, Exception):
+            raise result
+        return result, []
+    monkeypatch.setattr(engines, "run_session", run)
+    app.start_session()
+    assert bool(paused) == waits
