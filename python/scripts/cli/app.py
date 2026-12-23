@@ -25,6 +25,7 @@ Options: --lang ja|en
 Not in CLI mode (GUI only): several sessions in tabs, the Web UI, image
 paste, themes and fonts.
 """
+import hashlib
 import json
 import os
 import re
@@ -41,6 +42,21 @@ STATE_FILE = PROJECT_ROOT / "tmp" / "cli-state.json"
 MAX_FOLDERS = 5
 IS_WINDOWS = sys.platform == "win32"
 parse_folder_input = folder_dialog.parse_folder_input
+
+
+def code_stamp(folder: Path = Path(__file__).resolve().parent) -> str:
+    """Identifies the CLI code on disk (its content, so rewriting the same
+    files doesn't count)."""
+    h = hashlib.sha256()
+    for p in sorted(folder.glob("*.py")):
+        h.update(p.name.encode() + b"\0" + p.read_bytes())
+    return h.hexdigest()
+
+
+# What this process runs. An update replaces the files but not a menu that is
+# already open: confirmed for real (2026-12-23), a menu opened before the
+# update to 0.3.9-rc1 kept starting sessions without the folder check.
+CODE_AT_START = code_stamp()
 
 
 def caller_cwd() -> str:
@@ -300,6 +316,9 @@ class App:
         return self.T(key, tab=c.get("label") or c.get("id"), used=c.get("cwd"), folder=cwd)
 
     def start_session(self, extra_args=(), hint=None):
+        if code_stamp() != CODE_AT_START:  # updated from another terminal
+            widgets.message(self.term, widgets.blank, self.T("restartNeeded"), self.lang, style="warn")
+            return
         status = self.engine_status()
         e, exe = self.chosen_engine(status)
         bg = widgets.blank
@@ -380,6 +399,8 @@ class App:
             if code == 0:
                 print(self.T("updateDone"))
             widgets.pause(self.lang)
+        if code == 0:
+            raise SystemExit(0)  # this process still runs the old code
 
     # -- entry --
     def interactive(self, what="menu"):

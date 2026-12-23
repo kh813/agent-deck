@@ -4,6 +4,7 @@ from one that crashed."""
 import json
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from cli import engines, sessions  # noqa: E402
 
 HOLDER = """
 import sys
+from contextlib import contextmanager
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path
 from cli import sessions
@@ -163,3 +165,54 @@ def test_guard_hook_protects_a_cli_sessions_folder_and_the_records(world):
 def test_file_names_match_the_hook():
     assert (guard.CLI_SESSIONS_DIR, guard.APP_LOCK_NAME, guard.REGISTRY_NAME) == \
         (sessions.CLI_DIR, sessions.APP_LOCK, sessions.APP_REGISTRY)
+
+# ── A menu left open across an update runs the old code ────────────────────
+
+class _Term:
+    @contextmanager
+    def suspended(self):
+        yield
+
+
+def _menu_app(monkeypatch):
+    app = cli_app.App.__new__(cli_app.App)
+    app.term, app.lang, app.state, app.here = _Term(), "ja", {}, "/"
+    shown = []
+    monkeypatch.setattr(cli_app.widgets, "message", lambda term, bg, text, *a, **k: shown.append(text))
+    monkeypatch.setattr(cli_app.widgets, "pause", lambda *a, **k: None)
+    return app, shown
+
+
+def test_code_stamp_follows_content(tmp_path):
+    (tmp_path / "a.py").write_text("1")
+    before = cli_app.code_stamp(tmp_path)
+    (tmp_path / "a.py").write_text("1")
+    assert cli_app.code_stamp(tmp_path) == before
+    (tmp_path / "b.py").write_text("2")
+    assert cli_app.code_stamp(tmp_path) != before
+    assert cli_app.code_stamp() == cli_app.CODE_AT_START
+
+
+def test_an_outdated_menu_doesnt_start_sessions(monkeypatch):
+    app, shown = _menu_app(monkeypatch)
+    monkeypatch.setattr(cli_app, "CODE_AT_START", "older")
+    monkeypatch.setattr(engines, "run_session", lambda *a, **k: pytest.fail("started"))
+    app.start_session()
+    assert shown == [app.T("restartNeeded")]
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_the_menu_quits_after_a_successful_update_only(monkeypatch, code):
+    app, _ = _menu_app(monkeypatch)
+    info = subprocess.CompletedProcess([], 0, '{"update_available": true, "latest_tag": "v9"}', "")
+    monkeypatch.setattr(cli_app, "is_dev_checkout", lambda: False)
+    monkeypatch.setattr(cli_app, "org_release_ids", lambda: {})
+    monkeypatch.setattr(cli_app.widgets, "busy", lambda *a, **k: info)
+    monkeypatch.setattr(cli_app.widgets, "confirm", lambda *a, **k: True)
+    monkeypatch.setattr(cli_app.subprocess, "call", lambda *a, **k: code)
+    if code == 0:
+        with pytest.raises(SystemExit) as e:
+            app.update(None, "stable")
+        assert e.value.code == 0
+    else:
+        app.update(None, "stable")

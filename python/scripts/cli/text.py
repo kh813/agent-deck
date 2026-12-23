@@ -100,9 +100,11 @@ TEXT = {
     "updateLatest": ("最新の状態です（{installed}）。", "You're up to date ({installed})."),
     "updateFailed": ("更新を確認できませんでした: {err}", "Couldn't check for updates: {err}"),
     "updateDone": (
-        "更新しました。CLI を終了して、もう一度起動してください。",
-        "Updated. Quit the CLI and start it again.",
-    ),
+        "更新しました。この CLI は終了します。新しい版を使うため、もう一度起動してください。",
+        "Updated. This CLI will now quit; start it again to use the new version."),
+    "restartNeeded": (
+        "agent-deck が更新されました。この画面は古い版のままなので、セッションを開始できません。CLI を終了して、もう一度起動してください。",
+        "agent-deck was updated, and this screen still runs the old version, so it can't start a session. Quit the CLI and start it again."),
 
     # ── Generic dialogs ──
     "yes": ("はい", "Yes"),
