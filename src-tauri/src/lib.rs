@@ -10,6 +10,7 @@ mod quit_guard;
 mod locale;
 mod image_attach;
 mod catalog;
+mod cli_sessions;
 pub mod cli_alias;
 pub mod web_server;
 
@@ -113,6 +114,7 @@ pub fn run() {
             pty::stop_other_sessions,
             pty::resolve_session_folder,
             pty::set_session_registry,
+            cli_sessions::cli_session_using_folder,
             web_server::start_web_server,
             web_server::stop_web_server,
             web_server::get_web_server_status,

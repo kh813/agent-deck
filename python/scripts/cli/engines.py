@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import sessions
+
 IS_WINDOWS = sys.platform == "win32"
 HERE = Path(__file__).resolve().parent
 # python/scripts/cli/engines.py -> the install root
@@ -187,11 +189,18 @@ def session_env(session_id: str, root: Path = PROJECT_ROOT, base: dict = None) -
 
 
 def run_session(engine: dict, exe: str, cwd: Path, extra_args=(), root: Path = PROJECT_ROOT):
-    """Runs the engine in this terminal until it exits; (exit code, warnings)."""
+    """Runs the engine in this terminal until it exits; (exit code, warnings).
+    Raises sessions.FolderInUse if an app tab or another CLI session works in
+    the same folder, or one inside or around it."""
+    session_id = f"cli-{os.getpid()}"
+    with sessions.claim(cwd, root, session_id):
+        return _run_claimed(session_id, engine, exe, cwd, extra_args, root)
+
+
+def _run_claimed(session_id, engine, exe, cwd, extra_args, root):
     args, warnings = resolve_launch_args(list(engine.get("args") or []), root)
     for w in warnings:
         print(f"[guardrails] {w}", file=sys.stderr)
-    session_id = f"cli-{os.getpid()}"
     env = session_env(session_id, root)
     # Ctrl+C belongs to the engine while it runs, not to this menu. A
     # handler (unlike SIG_IGN) is reset to the default in the child.

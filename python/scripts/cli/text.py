@@ -52,6 +52,20 @@ TEXT = {
     "folderMissing": ("フォルダが見つかりません: {path}", "Folder not found: {path}"),
 
     # ── Session ──
+    "folderInUseApp": (
+        "⚠️ このフォルダは、アプリのタブ「{tab}」が使っているフォルダと同じか、その中（または外側）にあるため、開始しませんでした。\n"
+        "2 つの AI が同じファイルを同時に編集しないよう、別のフォルダを選んでください。\n"
+        "  選んだフォルダ: {folder}\n  使用中のフォルダ: {used}",
+        "⚠️ Not started: this folder is the same as, inside, or around the folder the app's tab \"{tab}\" uses.\n"
+        "Choose another folder so two AIs don't edit the same files at once.\n"
+        "  Chosen: {folder}\n  In use: {used}"),
+    "folderInUseCli": (
+        "⚠️ このフォルダは、別のターミナルの CLI セッションが使っているフォルダと同じか、その中（または外側）にあるため、開始しませんでした。\n"
+        "2 つの AI が同じファイルを同時に編集しないよう、別のフォルダを選んでください。\n"
+        "  選んだフォルダ: {folder}\n  使用中のフォルダ: {used}",
+        "⚠️ Not started: this folder is the same as, inside, or around the folder a CLI session in another terminal uses.\n"
+        "Choose another folder so two AIs don't edit the same files at once.\n"
+        "  Chosen: {folder}\n  In use: {used}"),
     "starting": (
         "{engine} を起動します（作業フォルダ: {cwd}）。終了するとメニューに戻ります。",
         "Starting {engine} in {cwd}. You'll come back to the menu when it exits.",

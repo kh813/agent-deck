@@ -16,7 +16,8 @@ set in their environment); your own agy / claude elsewhere is untouched.
     other tabs' tmp/sessions/<id>/) -> deny writes even when cwd == root
   * a write into ANOTHER tab's working folder -> deny
     (two agents must never edit the same files; the tab list in
-    <root>/tmp/agent-deck-sessions.json comes from the app)
+    <root>/tmp/agent-deck-sessions.json comes from the app, running CLI
+    sessions from tmp/agent-deck-cli-sessions/)
   * shell commands targeting another tab's folder, guard files, sensitive
     paths, or writing to protected install files -> deny
   * a write outside this tab's working folder, its workspace folders and
@@ -46,6 +47,8 @@ import sys
 from pathlib import Path
 
 REGISTRY_NAME = "agent-deck-sessions.json"
+CLI_SESSIONS_DIR = "agent-deck-cli-sessions"  # cli/sessions.py
+APP_LOCK_NAME = "agent-deck-app.lock"
 
 AGY_WRITE_TOOLS = (
     "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content",
@@ -113,7 +116,7 @@ _SHELL_MUTATING_CMD_RE = re.compile(
 )
 _SHELL_REDIRECT_TARGET_RE = re.compile(r"(?:^|[\s0-9&])>>?\s*([^\s;&|]+)")
 _SHELL_GUARD_FILE_RE = re.compile(
-    r"(?:agent-deck-sessions\.json|agent_deck_guard\.py|agent-deck-settings\.json|"
+    r"(?:agent-deck-sessions\.json|agent-deck-cli-sessions|agent-deck-app\.lock|agent_deck_guard\.py|agent-deck-settings\.json|"
     r"\.gemini[/\\]config[/\\]hooks\.json)",
     re.I,
 )
@@ -214,8 +217,8 @@ def is_protected_install_write(path: str, root: str, session_id: str, case_insen
     python/skills-personal/ are writable."""
     if not root or not is_within(path, root, case_insensitive):
         return False
-    # Never allow modifying the session registry or its atomic temp file.
-    for reg in (REGISTRY_NAME, f"{REGISTRY_NAME}.tmp"):
+    # Never allow modifying the session records (the app's and the CLI's).
+    for reg in (REGISTRY_NAME, f"{REGISTRY_NAME}.tmp", CLI_SESSIONS_DIR, APP_LOCK_NAME):
         if is_within(path, os.path.join(root, "tmp", reg), case_insensitive):
             return True
     # Pasted screenshots are managed by agent-deck itself (read-only for agents).
@@ -288,6 +291,15 @@ def extract_shell_command(args) -> str:
 
 
 def load_registry(root: str) -> list:
+    """The app's tabs and every running CLI session."""
+    try:
+        scripts = str(Path(__file__).resolve().parents[1])
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        from cli import sessions as cs
+        return cs.app_tabs(Path(root), need_lock=False) + cs.live_cli_sessions(Path(root))
+    except Exception:  # cli/ missing or broken: the app's tabs alone
+        pass
     try:
         data = json.loads((Path(root) / "tmp" / REGISTRY_NAME).read_text(encoding="utf-8"))
         return [s for s in data.get("sessions", []) if isinstance(s, dict)]

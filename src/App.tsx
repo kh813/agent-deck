@@ -486,10 +486,12 @@ function App() {
     const folder = await resolve(dir);
     const others = await Promise.all(tabs.filter((tb) => tb.id !== forTabId).map(async (tb) => ({ ...tb, cwd: await resolve(tb.cwd) })));
     const conflict = findFolderConflict(others, folder, caseInsensitiveFs);
-    const error = conflict
-      ? t("folderInUse").replace("{tab}", tabLabel(conflict, t("appLocationShort"))).replace("{folder}", folder)
-      : null;
-    return { folder, error };
+    if (conflict) {
+      return { folder, error: t("folderInUse").replace("{tab}", tabLabel(conflict, t("appLocationShort"))).replace("{folder}", folder) };
+    }
+    // A CLI-mode session (agent-deck.sh --cli) in another terminal counts too.
+    const cli = await invoke<string | null>("cli_session_using_folder", { path: folder }).catch(() => null);
+    return { folder, error: cli ? t("folderInUseCli").replace("{folder}", cli) : null };
   }, [tabs, caseInsensitiveFs, lang]);
   const checkFolderFree = useCallback(async (dir: string, forTabId?: string): Promise<string | null> => {
     const { folder, error } = await resolveFolderFor(dir, forTabId);

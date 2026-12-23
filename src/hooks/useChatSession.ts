@@ -6,6 +6,7 @@ import { answersPrompt, isEchoOfAnswered, promptKey } from "../lib/promptSync";
 import { createSingleFlight } from "../lib/singleFlight";
 import { preflightOnce } from "../lib/preflightOnce";
 import { getLang } from "../lib/language";
+import { translations } from "../utils/i18n";
 import { subscribeToTauriEvent } from "../lib/tauriListener";
 import { isTauri, webClient } from "../lib/webClient";
 import { DEFAULT_SESSION_ID, SessionOutputEvent, SessionPromptEvent, SessionStatusEvent, isForSession } from "../lib/sessions";
@@ -263,6 +264,13 @@ export function useChatSession({
               );
             }
           }
+        }
+
+        // A CLI-mode session may have taken this folder since the tab was made
+        // (restored tabs, "start" after a stop): refuse, as for another tab.
+        const cliFolder = await invoke<string | null>("cli_session_using_folder", { path: targetCwd || "" }).catch(() => null);
+        if (cliFolder) {
+          throw new Error(translations[isJa ? "ja" : "en"].folderInUseCli.replace("{folder}", cliFolder));
         }
 
         const size = getTerminalSize?.();

@@ -7,6 +7,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 type Handler = (e: { payload: unknown }) => void;
 const handlers: Record<string, Handler[]> = {};
 const invokes: { cmd: string; args: any }[] = [];
+const cli: { folder: string | null } = { folder: null }; // a CLI session's folder in conflict
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: async (name: string, cb: Handler) => {
@@ -23,7 +24,7 @@ vi.mock("@tauri-apps/api/core", () => {
   }
   return {
     Channel: MockChannel,
-    invoke: async (cmd: string, args: any) => { invokes.push({ cmd, args }); return false; },
+    invoke: async (cmd: string, args: any) => { invokes.push({ cmd, args }); return cmd === "cli_session_using_folder" ? cli.folder : false; },
   };
 });
 vi.mock("../lib/webClient", () => ({ isTauri: () => true, webClient: { on: () => () => {}, sendAction: () => {} } }));
@@ -37,6 +38,20 @@ const emit = async (name: string, payload: unknown) => {
 afterEach(() => { cleanup(); invokes.length = 0; for (const k of Object.keys(handlers)) delete handlers[k]; });
 
 describe("useChatSession with session ids", () => {
+  it("doesn't start in a folder a CLI-mode session is using", async () => {
+    cli.folder = "/proj";
+    try {
+      const a = renderHook(() => useChatSession({ sessionId: "tab-a", command: "agy" }));
+      await act(async () => { await a.result.current.startSession("/proj/docs"); });
+      expect(invokes.find((i) => i.cmd === "cli_session_using_folder")!.args.path).toBe("/proj/docs");
+      expect(invokes.some((i) => i.cmd === "start_pty")).toBe(false);
+      expect(a.result.current.status).toBe("error");
+      expect(a.result.current.statusMessage).toContain("/proj");
+    } finally {
+      cli.folder = null;
+    }
+  });
+
   it("routes output, prompts and status by session", async () => {
     const outA = vi.fn(), outB = vi.fn();
     const a = renderHook(() => useChatSession({ sessionId: "tab-a", command: "agy", onRawOutput: outA }));

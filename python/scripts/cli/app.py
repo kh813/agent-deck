@@ -32,7 +32,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import catalog, engines, folder_dialog, widgets
+from . import catalog, engines, folder_dialog, sessions, widgets
 from .engines import PROJECT_ROOT
 from .term import Terminal, fit, wrap
 from .text import detect_lang, t
@@ -294,6 +294,11 @@ class App:
         return code == 0 and bool(engines.detect(e["id"], e.get("command")))
 
     # -- sessions --
+    def folder_in_use(self, cwd, err):
+        c = err.conflict
+        key = "folderInUseApp" if c.get("source") == "app" else "folderInUseCli"
+        return self.T(key, tab=c.get("label") or c.get("id"), used=c.get("cwd"), folder=cwd)
+
     def start_session(self, extra_args=(), hint=None):
         status = self.engine_status()
         e, exe = self.chosen_engine(status)
@@ -314,6 +319,8 @@ class App:
                 code, _ = engines.run_session(e, exe, Path(cwd), extra_args)
                 print()
                 print(self.T("sessionEnded", code=code))
+            except sessions.FolderInUse as err:
+                print(self.folder_in_use(cwd, err))
             except OSError as err:
                 print(self.T("launchFailed", err=err))
             widgets.pause(self.lang)
@@ -488,7 +495,11 @@ def main(argv=None) -> int:
             return 1
         cwd = app.folder() or str(PROJECT_ROOT)
         print(app.T("starting", engine=e.get("name", e["id"]), cwd=cwd))
-        code, _ = engines.run_session(e, exe, Path(cwd), rest)
+        try:
+            code, _ = engines.run_session(e, exe, Path(cwd), rest)
+        except sessions.FolderInUse as err:
+            print(app.folder_in_use(cwd, err), file=sys.stderr)
+            return 1
         return code
 
     if cmd == "update":

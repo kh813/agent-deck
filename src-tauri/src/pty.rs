@@ -100,7 +100,7 @@ pub(crate) fn folders_overlap(a: &str, b: &str, case_insensitive: bool) -> bool 
     within(&x, &y) || within(&y, &x)
 }
 
-fn case_insensitive_fs() -> bool {
+pub(crate) fn case_insensitive_fs() -> bool {
     cfg!(any(target_os = "windows", target_os = "macos"))
 }
 
@@ -1465,6 +1465,7 @@ pub fn set_session_registry(entries: Vec<SessionEntry>) -> Result<(), String> {
     crate::quit_guard::set_session_labels(entries.iter().map(|e| (e.id.clone(), e.label.clone())).collect());
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let root = resolve_project_root(exe);
+    crate::cli_sessions::hold_app_lock(&root);
     write_session_registry(&root, &entries).map_err(|e| e.to_string())
 }
 
