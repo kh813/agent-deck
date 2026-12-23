@@ -16,6 +16,9 @@ TEXT = {
     "menuSkills": ("📚 スキルカタログ", "📚 Skill catalog"),
     "menuUpdate": ("agent-deck の更新を確認", "Check for agent-deck updates"),
     "menuLanguage": ("表示言語: 日本語（切り替え）", "Language: English (switch)"),
+    "menuAbout": ("agent-deck について", "About agent-deck"),
+    "aboutText": ("agent-deck（CLI モード）\nバージョン {version}\n\nCopyright (c) 2026 kh813\nhttps://github.com/kh813/agent-deck",
+                  "agent-deck (CLI mode)\nVersion {version}\n\nCopyright (c) 2026 kh813\nhttps://github.com/kh813/agent-deck"),
     "menuQuit": ("終了", "Quit"),
     "menuHint": ("↑↓ 選択   Enter 決定   q 終了", "↑↓ select   Enter choose   q quit"),
     "cliOnlyNote": (

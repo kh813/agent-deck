@@ -253,6 +253,28 @@ class TestAppHelpers:
 
 # ── Text ───────────────────────────────────────────────────────────────────
 
+class TestAbout:
+    def test_version_matches_the_app(self):
+        """Bump python/scripts/cli/__init__.py together with package.json."""
+        pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        assert cli_app.__version__ == pkg["version"]
+
+    @pytest.mark.parametrize("lang,title,version", [
+        ("ja", "agent-deck について", "バージョン"), ("en", "About agent-deck", "Version")])
+    @pytest.mark.parametrize("size", [(120, 30), (60, 16)])
+    def test_menu_opens_it_as_a_dialog_and_comes_back(self, monkeypatch, lang, title, version, size):
+        app = cli_app.App.__new__(cli_app.App)
+        app.lang, app.state = lang, {}
+        monkeypatch.setattr(app, "engine_status", lambda: [({"id": "agy", "name": "agy"}, "/bin/agy")])
+        app.term = FakeTerm(["up", "up", "enter", "esc", "q"], size=size)  # just above Quit
+        app.main_menu()
+        dialog, after = app.term.frames[-2:]
+        assert f"┌ {title} ─" in dialog
+        assert f"{version} {cli_app.__version__}" in dialog
+        assert "└" in dialog
+        assert f"▸ {title}" in after and "┌" not in after
+
+
 class TestText:
     def test_every_used_key_exists(self):
         import re

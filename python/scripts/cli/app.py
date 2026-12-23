@@ -11,6 +11,7 @@ python/scripts/setup/preflight.py, after the usual pre-launch checks) or the
     (create/edit in your editor, enable/disable, export/import, delete),
     installed skills
   * check for and apply agent-deck updates
+  * About agent-deck (the version)
 
 Commands for scripts and quick use:
   start [--engine ID] [--cwd DIR] [-- ENGINE ARGS...]   start a session now
@@ -33,7 +34,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import catalog, engines, folder_dialog, sessions, widgets
+from . import __version__, catalog, engines, folder_dialog, sessions, widgets
 from .engines import PROJECT_ROOT
 from .term import Terminal, fit, wrap
 from .text import detect_lang, t
@@ -196,6 +197,7 @@ class App:
             ("skills", self.T("menuSkills")),
             ("update", self.T("menuUpdate")),
             ("lang", self.T("menuLanguage")),
+            ("about", self.T("menuAbout")),
             ("quit", self.T("menuQuit")),
         ]
 
@@ -249,6 +251,8 @@ class App:
                     catalog.run(self.term, self.lang, on_ask_agent=self.ask_agent)
                 elif key == "update":
                     self.update(bg)
+                elif key == "about":
+                    self.about(bg)
                 elif key == "lang":
                     self.lang = "en" if self.lang == "ja" else "ja"
                     self.state["lang"] = self.lang
@@ -403,6 +407,9 @@ class App:
             widgets.pause(self.lang)
         if code == 0:
             raise SystemExit(0)  # this process still runs the old code
+
+    def about(self, bg):
+        widgets.message(self.term, bg, self.T("aboutText", version=__version__), self.lang, title=self.T("menuAbout"))
 
     # -- entry --
     def interactive(self, what="menu"):

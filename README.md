@@ -312,7 +312,7 @@ OS ごとに異なるコマンドを実行したい場合は、`pre_launch_macos
 
 本プロジェクトは GitHub Actions による自動ビルドワークフローを統合しています。
 
-1. プロジェクトバージョン（`package.json`, `Cargo.toml`, `tauri.conf.json`）を更新します。
+1. プロジェクトバージョン（`package.json`, `Cargo.toml`, `tauri.conf.json`, CLI 版の `python/scripts/cli/__init__.py`）を更新します。
 2. バージョンタグ（例: `v0.0.2`）を作成して GitHub にプッシュします：
    ```bash
    git tag -a v0.0.2 -m "Release v0.0.2"
